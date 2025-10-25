@@ -1,6 +1,6 @@
 pragma circom 2.0.0;
 
-include "./hasher.circom";
+include "./shared/hasher.circom";
 
 template RegisterVerifier() {
     // Public

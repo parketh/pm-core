@@ -12,8 +12,45 @@ This repo contains the core contracts and circuits.
 yarn
 ```
 
-2. Build contracts
+2. Install `circom` (note: requires `rust`)
 
 ```bash
-yarn build:contract
+# refer to latest instructions at: https://docs.circom.io/getting-started/installation/
+
+# clone repo
+git clone https://github.com/iden3/circom.git
+
+# install circom
+cargo build --release
+cargo install --path circom
+```
+
+3. Install `snarkjs` (note: requires `node`)
+
+```bash
+npm install -g snarkjs
+```
+
+4. Download `ptau` file
+
+We use prepared `.ptau` files from the [`privacy-ethereum/perpetualpowersoftau`](https://github.com/privacy-ethereum/perpetualpowersoftau) repo.
+
+The largest circuit `revealTo` circuit has 4.1k constraints. We use the `ppot_0080_13.ptau` which has 8.2k points and is 9mb in size.
+
+To download the file, run:
+
+```bash
+yarn setup
+```
+
+1. Build circuits and contracts
+
+```bash
+yarn build
+```
+
+7. Run tests
+
+```bash
+yarn test
 ```

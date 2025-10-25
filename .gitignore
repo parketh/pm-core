@@ -3,6 +3,7 @@ cache/
 out/
 node_modules/
 lib/
+build/
 
 # Ignores development broadcast logs
 !/broadcast

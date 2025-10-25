@@ -1,7 +1,7 @@
 pragma circom 2.0.0;
 
 include "../node_modules/circomlib/circuits/bitify.circom";
-include "./hasher.circom";
+include "./shared/hasher.circom";
 
 template MintVerifier() {
     // Public

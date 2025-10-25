@@ -1,7 +1,7 @@
 pragma circom 2.0.0;
 
 include "../node_modules/circomlib/circuits/bitify.circom";
-include "./hasher.circom";
+include "./shared/hasher.circom";
 
 template AcceptVerifier() {
     // Public
@@ -60,4 +60,4 @@ template AcceptVerifier() {
     newEncryptedBalanceSquare <== newEncryptedBalance * newEncryptedBalance;
 }
 
-component main {public [sender, recipient, commitment, nulliferHash, encryptedBalance, newEncryptedBalance]} = AcceptVerifier();
+component main {public [sender, recipient, commitment, nullifierHash, encryptedBalance, newEncryptedBalance]} = AcceptVerifier();

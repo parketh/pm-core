@@ -1,13 +1,13 @@
 pragma circom 2.0.0;
 
-include "./hasher.circom";
+include "./shared/hasher.circom";
 
 template RevealVerifier() {
     // Public
     signal input encryptedBalance;
     // Private
     signal input balance;
-    signal input blinding
+    signal input blinding;
 
     // Verify encrypted balance
     component balanceHasher = BalanceHasher();

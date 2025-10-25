@@ -4,6 +4,15 @@
     "format": "prettier --write .",
     "lint:check": "forge lint --check",
     "lint": "forge lint",
+    "setup:mkdir": "mkdir -p build/circuits",
+    "setup:download": "wget https://pse-trusted-setup-ppot.s3.eu-central-1.amazonaws.com/pot28_0080/ppot_0080_13.ptau -O build/circuits/ppot_0080_13.ptau",
+    "setup": "npm run setup:mkdir && npm run setup:download",
+    "info:circuit": "bash script/print-constraints.sh",
+    "build:circuit:compile": "bash script/compile-circuits.sh",
+    "build:circuit:setup": "bash script/setup-circuits.sh",
+    "build:circuit:export:keys": "bash script/export-verification-keys.sh",
+    "build:circuit:export:contracts": "bash script/export-verifier-contracts.sh",
+    "build:circuit": "npm run build:circuit:compile && npm run build:circuit:setup && npm run build:circuit:export:keys && npm run build:circuit:export:contracts",
     "build:contract": "forge build"
   },
   "devDependencies": {
@@ -19,5 +28,8 @@
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.46.2"
+  },
+  "dependencies": {
+    "circomlib": "^2.0.5"
   }
 }

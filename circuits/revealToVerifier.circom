@@ -1,7 +1,8 @@
 pragma circom 2.0.0;
 
-include "./hasher.circom";
+include "./shared/hasher.circom";
 include "../node_modules/circomlib/circuits/escalarmulany.circom";
+include "../node_modules/circomlib/circuits/bitify.circom";
 include "../node_modules/circomlib/circuits/poseidon.circom";
 
 template RevealToVerifier() {
@@ -25,11 +26,17 @@ template RevealToVerifier() {
     balanceHasher.encryptedBalance === encryptedBalance;
 
     // Verify reencryption for viewer
+    // Convert ephemeral private key to binary representation (253 bits for BabyJubJub)
+    component ephemeralBits = Num2Bits(253);
+    ephemeralBits.in <== ephemeralPrivKey;
+
     // ECDH: Compute shared secret S = ephemeralPrivKey * viewerPublicKey
-    component sharedSecret = EscalarMulAny(254);
+    component sharedSecret = EscalarMulAny(253);
     sharedSecret.p[0] <== viewerPublicKeyX;
     sharedSecret.p[1] <== viewerPublicKeyY;
-    sharedSecret.e <== ephemeralPrivKey;
+    for (var i = 0; i < 253; i++) {
+        sharedSecret.e[i] <== ephemeralBits.out[i];
+    }
 
     // Derive symmetric encryption key from shared secret
     // encryptionKey = Poseidon(sharedSecret.x, sharedSecret.y)
