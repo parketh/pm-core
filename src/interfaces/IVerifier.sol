@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-interface ISenderVerifier {
+interface IRegisterVerifier {
+  function verifyProof(
+    uint256[2] calldata _pA,
+    uint256[2][2] calldata _pB,
+    uint256[2] calldata _pC,
+    uint256[1] calldata _pubSignals
+  ) external view returns (bool);
+}
+
+interface ISendVerifier {
   function verifyProof(
     uint256[2] calldata _pA,
     uint256[2][2] calldata _pB,
@@ -10,12 +19,30 @@ interface ISenderVerifier {
   ) external view returns (bool);
 }
 
-interface IRecipientVerifier {
+interface IAcceptVerifier {
   function verifyProof(
     uint256[2] calldata _pA,
     uint256[2][2] calldata _pB,
     uint256[2] calldata _pC,
-    uint256[4] calldata _pubSignals
+    uint256[6] calldata _pubSignals
+  ) external view returns (bool);
+}
+
+interface IMintVerifier {
+  function verifyProof(
+    uint256[2] calldata _pA,
+    uint256[2][2] calldata _pB,
+    uint256[2] calldata _pC,
+    uint256[3] calldata _pubSignals
+  ) external view returns (bool);
+}
+
+interface IBurnVerifier {
+  function verifyProof(
+    uint256[2] calldata _pA,
+    uint256[2][2] calldata _pB,
+    uint256[2] calldata _pC,
+    uint256[3] calldata _pubSignals
   ) external view returns (bool);
 }
 
@@ -33,15 +60,6 @@ interface IRevealToVerifier {
     uint256[2] calldata _pA,
     uint256[2][2] calldata _pB,
     uint256[2] calldata _pC,
-    uint256[3] calldata _pubSignals
-  ) external view returns (bool);
-}
-
-interface IBurnVerifier {
-  function verifyProof(
-    uint256[2] calldata _pA,
-    uint256[2][2] calldata _pB,
-    uint256[2] calldata _pC,
-    uint256[2] calldata _pubSignals
+    uint256[4] calldata _pubSignals
   ) external view returns (bool);
 }

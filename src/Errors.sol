@@ -16,8 +16,14 @@ error AlreadyRegistered();
 /// @notice No pending commitment
 error NoPendingCommitment();
 
-/// @notice Unregistered recipient
-error UnregisteredRecipient();
+/// @notice Unregistered user
+error UnregisteredUser();
 
 /// @notice Not admin
 error NotAdmin();
+
+/// @notice Amount is zero
+error AmountZero();
+
+/// @notice Amount is low causing fees to be zero
+error FeeZero();

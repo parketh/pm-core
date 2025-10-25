@@ -1,0 +1,45 @@
+pragma circom 2.0.0;
+
+include "../node_modules/circomlib/circuits/bitify.circom";
+include "./hasher.circom";
+
+template MintVerifier() {
+    // Public
+    signal input encryptedBalance;
+    signal input amount;
+    signal input newEncryptedBalance;
+    // Private
+    signal input balance;
+    signal input blinding;
+    signal input newBlinding;
+
+    // Range check: balance + amount must not overflow (252 bits for BabyJubJub)
+    signal newBalance;
+    newBalance <== balance + amount;
+    component overflowCheck = Num2Bits(252);
+    overflowCheck.in <== newBalance;
+
+    // Verify encrypted balance
+    component balanceHasher = BalanceHasher();
+    balanceHasher.balance <== balance;
+    balanceHasher.blinding <== blinding;
+    balanceHasher.encryptedBalance === encryptedBalance;
+
+    // Verify new encrypted balance
+    component newBalanceHasher = BalanceHasher();
+    newBalanceHasher.balance <== balance - amount;
+    newBalanceHasher.blinding <== newBlinding;
+    newBalanceHasher.encryptedBalance === newEncryptedBalance;
+
+    // Add hidden signals to make sure that tampering with recipient or fee will invalidate the snark proof
+    // Most likely it is not required, but it's better to stay on the safe side and it only takes 2 constraints
+    // Squares are used to prevent optimizer from removing those constraints
+    signal amountSquare;
+    signal encryptedBalanceSquare;
+    signal newEncryptedBalanceSquare;
+    amountSquare <== amount * amount;
+    encryptedBalanceSquare <== encryptedBalance * encryptedBalance;
+    newEncryptedBalanceSquare <== newEncryptedBalance * newEncryptedBalance;
+}
+
+component main {public [encryptedBalance, amount, newEncryptedBalance]} = MintVerifier();

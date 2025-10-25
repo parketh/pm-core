@@ -1,44 +1,14 @@
 pragma circom 2.0.0;
 
-include "../node_modules/circomlib/circuits/poseidon.circom";
-include "../node_modules/circomlib/circuits/comparators.circom";
+include "../node_modules/circomlib/circuits/bitify.circom";
+include "./hasher.circom";
 
-// Computes Poseidon(sender, recipient, amount, nullifier)
-template CommitmentHasher() {
-    signal input sender;
-    signal input recipient;
-    signal input amount;
-    signal input nullifier;
-    signal output commitment;
-
-    component commitmentHasher = Poseidon(4);
-
-    commitmentHasher.inputs[0] <== sender;
-    commitmentHasher.inputs[1] <== recipient;
-    commitmentHasher.inputs[2] <== amount;
-    commitmentHasher.inputs[3] <== nullifier;
-
-    commitment <== commitmentHasher.out;
-}
-
-// Computes Poseidon(balance, blinding)
-template BalanceHasher() {
-    signal input balance;
-    signal input blinding;
-    signal output encryptedBalance;
-
-    component balanceHasher = Poseidon(2);
-    balanceHasher.inputs[0] <== balance;
-    balanceHasher.inputs[1] <== blinding;
-
-    encryptedBalance <== balanceHasher.out;
-}
-
-template Send() {
+template AcceptVerifier() {
     // Public
     signal input sender;
     signal input recipient;
     signal input commitment;
+    signal input nullifierHash;
     signal input encryptedBalance;
     signal input newEncryptedBalance;
     // Private
@@ -48,11 +18,11 @@ template Send() {
     signal input blinding;
     signal input newBlinding;
 
-    // Range check (over 252 bits for BabyJubJub)
-    component amountCheck = LessEqThan(252);
-    amountCheck.in[0] <== amount;
-    amountCheck.in[1] <== balance;
-    amountCheck.out === 1;
+    // Range check: balance + amount must not overflow (252 bits for BabyJubJub)
+    signal newBalance;
+    newBalance <== balance + amount;
+    component overflowCheck = Num2Bits(252);
+    overflowCheck.in <== newBalance;
 
     // Verify send commitment
     component commitmentHasher = CommitmentHasher();
@@ -62,6 +32,11 @@ template Send() {
     commitmentHasher.nullifier <== nullifier;
     commitmentHasher.commitment === commitment;
 
+    // Verify nullifier hash
+    component nullifierHashHasher = NullifierHashHasher();
+    nullifierHashHasher.nullifier <== nullifier;
+    nullifierHashHasher.nullifierHash === nullifierHash;
+
     // Verify encrypted balance
     component balanceHasher = BalanceHasher();
     balanceHasher.balance <== balance;
@@ -70,7 +45,7 @@ template Send() {
 
     // Verify new encrypted balance
     component newBalanceHasher = BalanceHasher();
-    newBalanceHasher.balance <== balance - amount;
+    newBalanceHasher.balance <== newBalance;
     newBalanceHasher.blinding <== newBlinding;
     newBalanceHasher.encryptedBalance === newEncryptedBalance;
 
@@ -85,4 +60,4 @@ template Send() {
     newEncryptedBalanceSquare <== newEncryptedBalance * newEncryptedBalance;
 }
 
-component main {public [sender, recipient, commitment, encryptedBalance, newEncryptedBalance]} = Send();
+component main {public [sender, recipient, commitment, nulliferHash, encryptedBalance, newEncryptedBalance]} = AcceptVerifier();
