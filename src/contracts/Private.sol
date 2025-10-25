@@ -60,14 +60,14 @@ abstract contract Private is ReentrancyGuard {
     bytes32 commitment;
     /// use admin fallback for sharing encrypted data (must be enabled if recipient unregistered)
     bool useAdminFallback;
-    /// encrypt(nullifier, amount) using sender's public key
+    /// encrypt(amount, nullifier) using sender's public key
     bytes encryptedDataSender;
-    /// encrypt(nullifier, amount) using recipient's public key
+    /// encrypt(amount, nullifier) using recipient's public key
     /// or admin public key as fallback if recipient is unregistered
     bytes encryptedDataRecipient;
     /// new encrypted balance
     bytes32 newEncryptedBalance;
-    /// new encrypted blinding
+    /// new blinding encrypted using sender's public key
     bytes32 newEncryptedBlinding;
   }
 
@@ -78,7 +78,7 @@ abstract contract Private is ReentrancyGuard {
     bytes32 nullifierHash;
     /// new encrypted balance
     bytes32 newEncryptedBalance;
-    /// new encrypted blinding
+    /// new blinding encrypted using sender's public key
     bytes32 newEncryptedBlinding;
   }
 
@@ -87,7 +87,7 @@ abstract contract Private is ReentrancyGuard {
     address recipient;
     /// new encrypted balance
     bytes32 newEncryptedBalance;
-    /// new encrypted blinding
+    /// new blinding encrypted using sender's public key
     bytes32 newEncryptedBlinding;
   }
 
@@ -96,9 +96,9 @@ abstract contract Private is ReentrancyGuard {
     address recipient;
     /// Poseidon hash of (sender, recipient, amount, nullifier)
     bytes32 commitment;
-    /// encrypt(nullifier, amount) using sender's public key
+    /// encrypt(amount, nullifier) using sender's public key
     bytes encryptedDataSender;
-    /// encrypt(nullifier, amount) using recipient's public key
+    /// encrypt(amount, nullifier) using recipient's public key
     bytes encryptedDataRecipient;
   }
 
@@ -222,9 +222,11 @@ abstract contract Private is ReentrancyGuard {
         proof.pB,
         proof.pC,
         [
+          uint256(uint160(address(msg.sender))),
+          uint256(uint160(address(params.recipient))),
+          uint256(params.commitment),
           uint256(encryptedBalances[msg.sender]),
-          uint256(params.newEncryptedBalance),
-          uint256(params.newEncryptedBlinding)
+          uint256(params.newEncryptedBalance)
         ]
       )
     ) {
@@ -271,7 +273,6 @@ abstract contract Private is ReentrancyGuard {
           // account ownership
           uint256(encryptedBalances[msg.sender]),
           uint256(params.newEncryptedBalance),
-          uint256(params.newEncryptedBlinding),
           // transfer secret data
           uint256(pendingCommitment),
           uint256(params.nullifierHash)
@@ -294,7 +295,7 @@ abstract contract Private is ReentrancyGuard {
   /// @notice Cancel a pending send request
   /// @param params cancel params
   /// @param proof SNARK proof of account ownership
-  function cancel(SendParams calldata params, Proof calldata proof) external nonReentrant {
+  function cancel(CancelParams calldata params, Proof calldata proof) external nonReentrant {
     // check pending commitment exists
     bytes32 pendingCommitment = pendingCommitments[msg.sender][params.recipient];
     if (pendingCommitment == bytes32(0)) {
@@ -308,9 +309,11 @@ abstract contract Private is ReentrancyGuard {
         proof.pB,
         proof.pC,
         [
+          uint256(uint160(address(msg.sender))),
+          uint256(uint160(address(params.recipient))),
+          uint256(pendingCommitment),
           uint256(encryptedBalances[msg.sender]),
-          uint256(params.newEncryptedBalance),
-          uint256(params.newEncryptedBlinding)
+          uint256(params.newEncryptedBalance)
         ]
       )
     ) {
