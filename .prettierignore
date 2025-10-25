@@ -1,0 +1,6 @@
+build
+cache
+lib
+artifacts
+out
+node_modules
