@@ -18,9 +18,7 @@ import {
   AlreadyRegistered,
   UnregisteredUser,
   NoPendingCommitment,
-  NotAdmin,
-  AmountZero,
-  FeeZero
+  AmountZero
 } from '../Errors.sol';
 
 abstract contract Private is ReentrancyGuard {
@@ -175,6 +173,7 @@ abstract contract Private is ReentrancyGuard {
   /// @param _revealVerifier SNARK contract for public verifiable balance reveals
   /// @param _revealToVerifier SNARK contract for permissioned verifiable balance reveals
   /// @param _burnVerifier SNARK contract for accepting burn requests
+  /// @param _withdrawFeeBps withdraw fee in basis points (10000 = 100%)
   constructor(
     address _admin,
     bytes32 _adminPublicKey,
@@ -184,7 +183,8 @@ abstract contract Private is ReentrancyGuard {
     IMintVerifier _mintVerifier,
     IRevealVerifier _revealVerifier,
     IRevealToVerifier _revealToVerifier,
-    IBurnVerifier _burnVerifier
+    IBurnVerifier _burnVerifier,
+    uint32 _withdrawFeeBps
   ) {
     ADMIN = _admin;
     ADMIN_PUBLIC_KEY = _adminPublicKey;
@@ -195,6 +195,7 @@ abstract contract Private is ReentrancyGuard {
     REVEAL_VERIFIER = _revealVerifier;
     REVEAL_TO_VERIFIER = _revealToVerifier;
     BURN_VERIFIER = _burnVerifier;
+    withdrawFeeBps = _withdrawFeeBps;
   }
 
   /// @notice Register a user
@@ -400,7 +401,7 @@ abstract contract Private is ReentrancyGuard {
       revert InvalidProof();
     }
 
-    // transfer ETH or tokens to cotnract
+    // transfer ETH or tokens to contract
     processDeposit(params.amount);
 
     // state updates
@@ -445,9 +446,6 @@ abstract contract Private is ReentrancyGuard {
     // process withdrawal
     uint256 amountExclFee = ((10000 - withdrawFeeBps) * params.amount) / 10000;
     uint256 fee = params.amount - amountExclFee;
-    if (fee == 0) {
-      revert FeeZero();
-    }
     processWithdraw(params.recipient, amountExclFee, fee);
 
     // state updates

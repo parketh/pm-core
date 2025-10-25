@@ -19,11 +19,20 @@ error NoPendingCommitment();
 /// @notice Unregistered user
 error UnregisteredUser();
 
-/// @notice Not admin
-error NotAdmin();
-
 /// @notice Amount is zero
 error AmountZero();
 
-/// @notice Amount is low causing fees to be zero
-error FeeZero();
+/// @notice Amount transferred not equal to specified amount
+error WrongAmountTransferred(uint256 actual, uint256 expected);
+
+/// @notice ETH transfer received for a withdraw
+error EthReceivedForWithdraw();
+
+/// @notice Withdraw failed
+error WithdrawFailed();
+
+/// @notice Fee payment failed
+error FeePaymentFailed();
+
+/// @notice ETH transfer received for a ERC20 tx
+error EthTransferred();
