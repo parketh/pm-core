@@ -1,6 +1,5 @@
 pragma circom 2.0.0;
 
-include "./shared/hasher.circom";
 include "./shared/encrypt.circom";
 
 template RevealToVerifier() {
@@ -13,22 +12,21 @@ template RevealToVerifier() {
     // Private inputs
     signal input balance;
     signal input blinding;
-    // random private key for ECDH (r) for randomness when encrypting plaintext balance
-    signal input ephemeralPrivKey; 
+    signal input privateKey;
 
     // Verify user balance
-    // Prove: encryptedBalance = Hash(balance, blinding)
-    component balanceHasher = BalanceHasher();
-    balanceHasher.balance <== balance;
-    balanceHasher.blinding <== blinding;
-    balanceHasher.encryptedBalance === encryptedBalance;
+    component encryptSender = ECDHPackedSelfEncrypt();
+    encryptSender.input0 <== balance;
+    encryptSender.input1 <== blinding;
+    encryptSender.privateKey <== privateKey;
+    encryptSender.ciphertext === encryptedBalance;
 
     // Verify reencryption for viewer using ECDH
     component encryption = ECDHEncrypt();
     encryption.recipientPublicKeyX <== viewerPublicKeyX;
     encryption.recipientPublicKeyY <== viewerPublicKeyY;
     encryption.plaintext <== balance;
-    encryption.senderPrivKey <== ephemeralPrivKey;  // Use ephemeral key for fresh randomness
+    encryption.senderPrivKey <== privateKey;
     encryption.nonce <== 0;  // Nonce = 0 for balance encryption
 
     // Verify the reencrypted balance matches the computed ciphertext

@@ -1,9 +1,18 @@
 import { buildBabyjub } from 'circomlibjs'
 import { poseidon } from '@iden3/js-crypto'
-import { PublicKey } from './keypair.utils'
+import { generatePrivateKey, PublicKey } from './keypair.utils'
+import { createHash, randomBytes } from 'crypto'
 
 // BabyJubJub field size
 const FIELD_SIZE = 21888242871839275222246405745257275088548364400416034343698204186575808495617n
+
+export const generateBlinding = async (seed?: string): Promise<bigint> => {
+  return await randomBigInt(126n, seed)
+}
+
+export const generateNullifier = async (seed?: string): Promise<bigint> => {
+  return await randomBigInt(126n, seed)
+}
 
 // Encrypt plaintext using ECDH and Poseidon-derived keystream
 export const encrypt = async (
@@ -100,7 +109,7 @@ export const decryptSelf = async (ciphertext: bigint, privateKey: bigint): Promi
 }
 
 // Encrypt two packed values for own backup
-export const encryptPackedSelf = async (
+export const encryptSelfPacked = async (
   input0: bigint,
   input1: bigint,
   privateKey: bigint,
@@ -113,7 +122,7 @@ export const encryptPackedSelf = async (
 }
 
 // Decrypt ciphertext and unpack into two values for own backup
-export const decryptPackedSelf = async (
+export const decryptSelfPacked = async (
   ciphertext: bigint,
   privateKey: bigint,
 ): Promise<{ input0: bigint; input1: bigint }> => {
@@ -174,4 +183,18 @@ const unpackValues = (packed: bigint): { input0: bigint; input1: bigint } => {
   const input1 = packed % (1n << 126n)
 
   return { input0, input1 }
+}
+
+export const randomBigInt = async (bits: bigint, seed?: string): Promise<bigint> => {
+  // generate random private key (253 bits for Baby Jubjub field)
+  let privateKey: bigint
+  if (seed) {
+    const hash = createHash('sha256').update(seed).digest()
+    privateKey = BigInt('0x' + hash.toString('hex')) & ((1n << bits) - 1n)
+  } else {
+    const randomBuffer = randomBytes(32)
+    privateKey = BigInt('0x' + randomBuffer.toString('hex')) & ((1n << bits) - 1n)
+  }
+
+  return privateKey
 }

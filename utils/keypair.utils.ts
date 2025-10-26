@@ -1,6 +1,7 @@
 import { buildBabyjub } from 'circomlibjs'
 import { randomBytes, createHash } from 'crypto'
 import { bigintToHex } from './types.utils'
+import { randomBigInt } from './ecdh.utils'
 
 export type PublicKey = {
   x: bigint
@@ -12,23 +13,8 @@ export interface Keypair {
   publicKey: PublicKey
 }
 
-// TODO: consider if a different blinding generation method is needed
-export const generateBlinding = async (seed?: string): Promise<bigint> => {
-  return await generatePrivateKey(seed)
-}
-
 export const generatePrivateKey = async (seed?: string): Promise<bigint> => {
-  // generate random private key (253 bits for Baby Jubjub field)
-  let privateKey: bigint
-  if (seed) {
-    const hash = createHash('sha256').update(seed).digest()
-    privateKey = BigInt('0x' + hash.toString('hex')) & ((1n << 253n) - 1n)
-  } else {
-    const randomBuffer = randomBytes(32)
-    privateKey = BigInt('0x' + randomBuffer.toString('hex')) & ((1n << 253n) - 1n)
-  }
-
-  return privateKey
+  return await randomBigInt(253n, seed)
 }
 
 export const getPublicKey = async (privateKey: bigint): Promise<PublicKey> => {

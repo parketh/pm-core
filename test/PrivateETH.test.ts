@@ -4,7 +4,6 @@ import { SignerWithAddress } from '@nomiclabs/hardhat-ethers/signers'
 import { expect } from './shared/expect'
 import { bigintToHex, padHex } from '../utils/types.utils'
 import {
-  generateBlinding,
   generatePrivateKey,
   getPublicKey,
   PublicKey,
@@ -12,7 +11,14 @@ import {
 } from '../utils/keypair.utils'
 import { generateProof, toSolidityInput as toSolidityInputProof } from '../utils/proof.utils'
 import { poseidon } from '@iden3/js-crypto'
-import { encrypt, encryptSelf } from '../utils/ecdh.utils'
+import {
+  encryptSelf,
+  encryptSelfPacked,
+  encryptPacked,
+  generateBlinding,
+  generateNullifier,
+  decryptSelfPacked,
+} from '../utils/ecdh.utils'
 import { utils } from 'ffjavascript'
 
 describe('PrivateETH', function () {
@@ -23,8 +29,8 @@ describe('PrivateETH', function () {
   let sendVerifier: Contract
   let acceptVerifier: Contract
   let cancelVerifier: Contract
-  let mintVerifier: Contract
-  let burnVerifier: Contract
+  let wrapVerifier: Contract
+  let unwrapVerifier: Contract
   let revealVerifier: Contract
   let revealToVerifier: Contract
   let admin: SignerWithAddress
@@ -44,8 +50,8 @@ describe('PrivateETH', function () {
       'SendVerifier',
       'AcceptVerifier',
       'CancelVerifier',
-      'MintVerifier',
-      'BurnVerifier',
+      'WrapVerifier',
+      'UnwrapVerifier',
       'RevealVerifier',
       'RevealToVerifier',
     ]
@@ -61,8 +67,8 @@ describe('PrivateETH', function () {
     sendVerifier = verifiers['SendVerifier']
     acceptVerifier = verifiers['AcceptVerifier']
     cancelVerifier = verifiers['CancelVerifier']
-    mintVerifier = verifiers['MintVerifier']
-    burnVerifier = verifiers['BurnVerifier']
+    wrapVerifier = verifiers['WrapVerifier']
+    unwrapVerifier = verifiers['UnwrapVerifier']
     revealVerifier = verifiers['RevealVerifier']
     revealToVerifier = verifiers['RevealToVerifier']
 
@@ -91,8 +97,8 @@ describe('PrivateETH', function () {
       sendVerifier.address,
       acceptVerifier.address,
       cancelVerifier.address,
-      mintVerifier.address,
-      burnVerifier.address,
+      wrapVerifier.address,
+      unwrapVerifier.address,
       revealVerifier.address,
       revealToVerifier.address,
       WITHDRAW_FEE_BPS,
@@ -122,11 +128,11 @@ describe('PrivateETH', function () {
     const contractCancelVerifier = await privateETH.CANCEL_VERIFIER()
     expect(contractCancelVerifier).to.equal(cancelVerifier.address)
 
-    const contractMintVerifier = await privateETH.MINT_VERIFIER()
-    expect(contractMintVerifier).to.equal(mintVerifier.address)
+    const contractWrapVerifier = await privateETH.WRAP_VERIFIER()
+    expect(contractWrapVerifier).to.equal(wrapVerifier.address)
 
-    const contractBurnVerifier = await privateETH.BURN_VERIFIER()
-    expect(contractBurnVerifier).to.equal(burnVerifier.address)
+    const contractUnwrapVerifier = await privateETH.UNWRAP_VERIFIER()
+    expect(contractUnwrapVerifier).to.equal(unwrapVerifier.address)
 
     const contractRevealVerifier = await privateETH.REVEAL_VERIFIER()
     expect(contractRevealVerifier).to.equal(revealVerifier.address)
@@ -152,8 +158,8 @@ describe('PrivateETH', function () {
         sendVerifier.address,
         acceptVerifier.address,
         cancelVerifier.address,
-        mintVerifier.address,
-        burnVerifier.address,
+        wrapVerifier.address,
+        unwrapVerifier.address,
         revealVerifier.address,
         revealToVerifier.address,
         WITHDRAW_FEE_BPS,
@@ -171,8 +177,8 @@ describe('PrivateETH', function () {
         sendVerifier.address,
         acceptVerifier.address,
         cancelVerifier.address,
-        mintVerifier.address,
-        burnVerifier.address,
+        wrapVerifier.address,
+        unwrapVerifier.address,
         revealVerifier.address,
         revealToVerifier.address,
         WITHDRAW_FEE_BPS,
@@ -181,7 +187,7 @@ describe('PrivateETH', function () {
   })
 
   it('register(): should register a user correctly', async () => {
-    const { encryptedBalance, proof, registerParams } = await registerUser(
+    const { encryptedBalance, proof, registerParams } = await prepareRegister(
       alicePrivKey,
       alicePubKey,
     )
@@ -204,7 +210,7 @@ describe('PrivateETH', function () {
   })
 
   it('register(): should revert if public key is empty', async () => {
-    const { registerParams, proof } = await registerUser(alicePrivKey, alicePubKey)
+    const { registerParams, proof } = await prepareRegister(alicePrivKey, alicePubKey)
     await expect(
       privateETH
         .connect(alice)
@@ -217,7 +223,7 @@ describe('PrivateETH', function () {
 
   it('register(): should revert if user already registered', async () => {
     // register user
-    const { registerParams, proof } = await registerUser(alicePrivKey, alicePubKey)
+    const { registerParams, proof } = await prepareRegister(alicePrivKey, alicePubKey)
     await expect(privateETH.connect(alice).register(registerParams, proof.proof)).to.not.be.reverted
 
     // register user again
@@ -227,7 +233,7 @@ describe('PrivateETH', function () {
   })
 
   it('register(): should reject for invalid proof', async () => {
-    const { proof, registerParams } = await registerUser(alicePrivKey, alicePubKey)
+    const { proof, registerParams } = await prepareRegister(alicePrivKey, alicePubKey)
 
     // register with incorrect pubkey
     await expect(
@@ -243,13 +249,6 @@ describe('PrivateETH', function () {
         .register({ ...registerParams, encryptedBalance: bigintToHex(1n) }, proof.proof),
     ).to.be.revertedWith('InvalidProof')
 
-    // register with incorrect encrypted blinding
-    await expect(
-      privateETH
-        .connect(alice)
-        .register({ ...registerParams, encryptedBlinding: bigintToHex(1n) }, proof.proof),
-    ).to.be.revertedWith('InvalidProof')
-
     // register with tampered proof
     await expect(
       privateETH
@@ -257,24 +256,117 @@ describe('PrivateETH', function () {
         .register(registerParams, { ...proof.proof, pA: [bigintToHex(1n), bigintToHex(2n)] }),
     ).to.be.revertedWith('InvalidProof')
   })
+
+  it('wrap(): should wrap funds to a user correctly', async () => {
+    // register alice
+    const { encryptedBalance, proof, registerParams } = await prepareRegister(
+      alicePrivKey,
+      alicePubKey,
+    )
+    await expect(privateETH.connect(alice).register(registerParams, proof.proof)).to.not.be.reverted
+
+    // cache balances
+    const aliceBalanceBefore = await ethers.provider.getBalance(alice.address)
+    const contractBalanceBefore = await ethers.provider.getBalance(privateETH.address)
+
+    // alice wrap ETH -> pETH
+    const {
+      newEncryptedBalance,
+      proof: wrapProof,
+      wrapParams,
+    } = await prepareWrap(alicePrivKey, ethers.utils.parseEther('1').toString(), encryptedBalance)
+    const tx = await privateETH
+      .connect(alice)
+      .wrap(wrapParams, wrapProof.proof, { value: ethers.utils.parseEther('1') })
+    const receipt = await tx.wait()
+
+    // check state
+    const contractEncryptedBalance = await privateETH.encryptedBalances(alice.address)
+    expect(contractEncryptedBalance).to.equal(bigintToHex(newEncryptedBalance))
+
+    // check balances
+    const gasFee = receipt.gasUsed.mul(receipt.effectiveGasPrice)
+    const aliceBalanceAfter = await ethers.provider.getBalance(alice.address)
+    const contractBalanceAfter = await ethers.provider.getBalance(privateETH.address)
+    expect(aliceBalanceAfter).to.equal(
+      aliceBalanceBefore.sub(ethers.utils.parseEther('1')).sub(gasFee),
+    )
+    expect(contractBalanceAfter).to.equal(contractBalanceBefore.add(ethers.utils.parseEther('1')))
+
+    // check emitted events
+    const wrapEvt = receipt.events[0]
+    expect(wrapEvt.event).to.equal('Wrap')
+    expect(wrapEvt.args.user).to.equal(alice.address)
+    expect(wrapEvt.args.amount).to.equal(ethers.utils.parseEther('1').toString())
+  })
+
+  it('send(): should send funds to a registered recipient correctly', async () => {
+    // register alice
+    const {
+      encryptedBalance: encryptedBalanceA,
+      proof: proofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, proofA.proof)).to.not.be
+      .reverted
+
+    // register bob
+    const { proof: proofB, registerParams: registerParamsB } = await prepareRegister(
+      bobPrivKey,
+      bobPubKey,
+    )
+    await expect(privateETH.connect(bob).register(registerParamsB, proofB.proof)).to.not.be.reverted
+
+    // alice wrap ETH -> pETH
+    const {
+      newEncryptedBalance: newEncryptedBalanceA,
+      proof: wrapProofA,
+      wrapParams: wrapParamsA,
+    } = await prepareWrap(alicePrivKey, ethers.utils.parseEther('1').toString(), encryptedBalanceA)
+    await expect(
+      privateETH
+        .connect(alice)
+        .wrap(wrapParamsA, wrapProofA.proof, { value: ethers.utils.parseEther('1') }),
+    ).to.not.be.reverted
+
+    // send funds from alice to bob
+    const { proof: proofSend, sendParams: sendParamsSend } = await prepareSend(
+      alice.address,
+      bob.address,
+      newEncryptedBalanceA,
+      ethers.utils.parseEther('1').toString(),
+      alicePrivKey,
+      bobPubKey,
+    )
+    const tx = await privateETH.connect(alice).send(sendParamsSend, proofSend.proof)
+    const receipt = await tx.wait()
+
+    // check state
+    const contractEncryptedBalance = await privateETH.encryptedBalances(alice.address)
+    expect(contractEncryptedBalance).to.equal(bigintToHex(newEncryptedBalanceA))
+
+    // check emitted events
+    const sendEvt = receipt.events[0]
+    await expect(privateETH.connect(alice).send(sendParamsSend, proofSend.proof)).to.not.be.reverted
+  })
 })
 
-// Internal helpers
+///////////////////////////
+// INTERNAL HELPERS
+///////////////////////////
 
-const registerUser = async (userPrivKey: bigint, userPubKey: PublicKey) => {
+const prepareRegister = async (userPrivKey: bigint, userPubKey: PublicKey) => {
   // generate blinding and encrypted balance
   const blinding = await generateBlinding()
-  const encryptedBalance = poseidon.hash([0n, blinding])
-  const encryptedBlinding = await encryptSelf(blinding, userPrivKey)
+  const encryptedBalance = await encryptSelfPacked(0n, blinding, userPrivKey)
 
   // generate proof
   const rawInputs = {
     encryptedBalance,
-    encryptedBlinding,
-    publicKeyX: bigintToHex(userPubKey.x),
-    publicKeyY: bigintToHex(userPubKey.y),
+    publicKeyX: userPubKey.x,
+    publicKeyY: userPubKey.y,
     blinding,
-    privateKey: bigintToHex(userPrivKey),
+    privateKey: userPrivKey,
   }
   const input = utils.stringifyBigInts(rawInputs)
   const proofData = await generateProof('registerVerifier', input)
@@ -284,8 +376,121 @@ const registerUser = async (userPrivKey: bigint, userPubKey: PublicKey) => {
   const registerParams = {
     publicKey: toSolidityInputKeypair(userPubKey),
     encryptedBalance: bigintToHex(encryptedBalance),
-    encryptedBlinding: bigintToHex(encryptedBlinding),
   }
 
-  return { blinding, encryptedBalance, encryptedBlinding, proof, registerParams }
+  return { blinding, encryptedBalance, proof, registerParams }
+}
+
+const prepareWrap = async (userPrivKey: bigint, amount: string, encryptedBalance: bigint) => {
+  // decrypt balance
+  const { input0: balance, input1: blinding } = await decryptSelfPacked(
+    encryptedBalance,
+    userPrivKey,
+  )
+
+  // generate new blinding and encrypted balance
+  const newBalance = balance + BigInt(amount)
+  const newBlinding = await generateBlinding()
+  const newEncryptedBalance = await encryptSelfPacked(newBalance, newBlinding, userPrivKey)
+
+  // generate proof
+  const rawInputs = {
+    encryptedBalance,
+    amount,
+    newEncryptedBalance,
+    balance,
+    blinding,
+    newBlinding,
+    privateKey: userPrivKey,
+  }
+  const input = utils.stringifyBigInts(rawInputs)
+  const proofData = await generateProof('wrapVerifier', input)
+  const proof = toSolidityInputProof(proofData)
+
+  // wrap params
+  const wrapParams = {
+    amount,
+    newEncryptedBalance: bigintToHex(newEncryptedBalance),
+  }
+
+  return { newBlinding, newEncryptedBalance, proof, wrapParams }
+}
+
+const prepareSend = async (
+  sender: string,
+  recipient: string,
+  encryptedBalance: bigint,
+  amount: string,
+  senderPrivKey: bigint,
+  receiverPubKey: PublicKey,
+) => {
+  // generate commitment
+  const nullifier = await generateNullifier()
+  const commitment = poseidon.hash([BigInt(sender), BigInt(recipient), BigInt(amount), nullifier])
+
+  // decrypt balance
+  const { input0: balance, input1: blinding } = await decryptSelfPacked(
+    encryptedBalance,
+    senderPrivKey,
+  )
+
+  // encrypt data
+  const encryptedDataSender = await encryptSelfPacked(
+    BigInt(amount),
+    BigInt(nullifier),
+    senderPrivKey,
+  )
+  const encryptedDataRecipient = await encryptPacked(
+    BigInt(amount),
+    BigInt(nullifier),
+    senderPrivKey,
+    receiverPubKey,
+    0n,
+  )
+
+  // generate new blinding and encrypted balance
+  const newBlinding = await generateBlinding()
+  const newBalance = balance - BigInt(amount)
+  const newEncryptedBalance = await encryptSelfPacked(newBalance, newBlinding, senderPrivKey)
+
+  // generate proof
+  const rawInputs = {
+    sender: BigInt(sender),
+    recipient: BigInt(recipient),
+    commitment,
+    encryptedBalance,
+    newEncryptedBalance,
+    receiverPublicKeyX: receiverPubKey.x,
+    receiverPublicKeyY: receiverPubKey.y,
+    ciphertextRecipient: encryptedDataRecipient,
+    ciphertextSender: encryptedDataSender,
+    amount: BigInt(amount),
+    nullifier,
+    balance: BigInt(balance),
+    blinding,
+    newBlinding,
+    senderPrivKey,
+  }
+  const input = utils.stringifyBigInts(rawInputs)
+  const proofData = await generateProof('sendVerifier', input)
+  const proof = toSolidityInputProof(proofData)
+
+  // send funds
+  const sendParams = {
+    recipient,
+    commitment: bigintToHex(commitment),
+    useAdminFallback: false,
+    encryptedDataSender: bigintToHex(encryptedDataSender),
+    encryptedDataRecipient: bigintToHex(encryptedDataRecipient),
+    newEncryptedBalance: bigintToHex(newEncryptedBalance),
+  }
+
+  return {
+    commitment,
+    encryptedDataSender,
+    encryptedDataRecipient,
+    newEncryptedBalance,
+    proof,
+    sendParams,
+  }
 }

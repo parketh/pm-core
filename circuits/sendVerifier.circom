@@ -15,7 +15,6 @@ template SendVerifier() {
     signal input receiverPublicKeyY;
     signal input ciphertextRecipient;  // Encrypt(amount, nullifier) for recipient
     signal input ciphertextSender;     // Encrypt(amount, nullifier) for sender backup
-    signal input newEncryptedBlinding; // Encrypt(newBlinding) for sender backup
 
     // Private inputs
     signal input amount;
@@ -40,39 +39,35 @@ template SendVerifier() {
     commitmentHasher.commitment === commitment;
 
     // Verify encrypted balance
-    component balanceHasher = BalanceHasher();
-    balanceHasher.balance <== balance;
-    balanceHasher.blinding <== blinding;
-    balanceHasher.encryptedBalance === encryptedBalance;
+    component encryptBalance = ECDHPackedSelfEncrypt();
+    encryptBalance.input0 <== balance;
+    encryptBalance.input1 <== blinding;
+    encryptBalance.privateKey <== senderPrivKey;
+    encryptBalance.ciphertext === encryptedBalance;
 
     // Verify new encrypted balance
-    component newBalanceHasher = BalanceHasher();
-    newBalanceHasher.balance <== balance - amount;
-    newBalanceHasher.blinding <== newBlinding;
-    newBalanceHasher.encryptedBalance === newEncryptedBalance;
+    component encryptNewBalance = ECDHPackedSelfEncrypt();
+    encryptNewBalance.input0 <== balance - amount;
+    encryptNewBalance.input1 <== newBlinding;
+    encryptNewBalance.privateKey <== senderPrivKey;
+    encryptNewBalance.ciphertext === newEncryptedBalance;
 
     // Verify ECDH packed encryption for recipient (amount, nullifier)
-    component encryptRecipient = ECDHPackedEncrypt();
-    encryptRecipient.recipientPublicKeyX <== receiverPublicKeyX;
-    encryptRecipient.recipientPublicKeyY <== receiverPublicKeyY;
-    encryptRecipient.input0 <== amount;
-    encryptRecipient.input1 <== nullifier;
-    encryptRecipient.senderPrivKey <== senderPrivKey;
-    encryptRecipient.nonce <== 0;
-    encryptRecipient.ciphertext === ciphertextRecipient;
+    component encryptAmountRecipient = ECDHPackedEncrypt();
+    encryptAmountRecipient.recipientPublicKeyX <== receiverPublicKeyX;
+    encryptAmountRecipient.recipientPublicKeyY <== receiverPublicKeyY;
+    encryptAmountRecipient.input0 <== amount;
+    encryptAmountRecipient.input1 <== nullifier;
+    encryptAmountRecipient.senderPrivKey <== senderPrivKey;
+    encryptAmountRecipient.nonce <== 0;
+    encryptAmountRecipient.ciphertext === ciphertextRecipient;
 
     // Verify ECDH packed encryption for sender backup (amount, nullifier)
-    component encryptSender = ECDHPackedSelfEncrypt();
-    encryptSender.input0 <== amount;
-    encryptSender.input1 <== nullifier;
-    encryptSender.privateKey <== senderPrivKey;
-    encryptSender.ciphertext === ciphertextSender;
-
-    // Verify ECDH encryption for new blinding backup
-    component encryptBlinding = ECDHSelfEncrypt();
-    encryptBlinding.plaintext <== newBlinding;
-    encryptBlinding.privateKey <== senderPrivKey;
-    encryptBlinding.ciphertext === newEncryptedBlinding;
+    component encryptAmountSender = ECDHPackedSelfEncrypt();
+    encryptAmountSender.input0 <== amount;
+    encryptAmountSender.input1 <== nullifier;
+    encryptAmountSender.privateKey <== senderPrivKey;
+    encryptAmountSender.ciphertext === ciphertextSender;
 
     // Add hidden signals to make sure that tampering with inputs will invalidate the snark proof
     // Squares are used to prevent optimizer from removing those constraints
@@ -84,4 +79,4 @@ template SendVerifier() {
     newEncryptedBalanceSquare <== newEncryptedBalance * newEncryptedBalance;
 }
 
-component main {public [sender, recipient, commitment, encryptedBalance, newEncryptedBalance, receiverPublicKeyX, receiverPublicKeyY, ciphertextRecipient, ciphertextSender, newEncryptedBlinding]} = SendVerifier();
+component main {public [sender, recipient, commitment, encryptedBalance, newEncryptedBalance, receiverPublicKeyX, receiverPublicKeyY, ciphertextRecipient, ciphertextSender]} = SendVerifier();

@@ -2,6 +2,7 @@ pragma circom 2.0.0;
 
 include "../node_modules/circomlib/circuits/bitify.circom";
 include "./shared/hasher.circom";
+include "./shared/encrypt.circom";
 
 template CancelVerifier() {
     // Public
@@ -16,7 +17,7 @@ template CancelVerifier() {
     signal input balance;
     signal input blinding;
     signal input newBlinding;
-    signal input senderPrivKey;
+    signal input userPrivKey;
 
     // Range check: balance + amount must not overflow
     // `amount` is max 126 bits in packed Babyjubjub felt
@@ -34,16 +35,18 @@ template CancelVerifier() {
     commitmentHasher.commitment === commitment;
 
     // Verify encrypted balance
-    component balanceHasher = BalanceHasher();
-    balanceHasher.balance <== balance;
-    balanceHasher.blinding <== blinding;
-    balanceHasher.encryptedBalance === encryptedBalance;
+    component encryptSender = ECDHPackedSelfEncrypt();
+    encryptSender.input0 <== balance;
+    encryptSender.input1 <== blinding;
+    encryptSender.privateKey <== userPrivKey;
+    encryptSender.ciphertext === encryptedBalance;
 
     // Verify new encrypted balance
-    component newBalanceHasher = BalanceHasher();
-    newBalanceHasher.balance <== balance + amount;
-    newBalanceHasher.blinding <== newBlinding;
-    newBalanceHasher.encryptedBalance === newEncryptedBalance;
+    component encryptSenderNew = ECDHPackedSelfEncrypt();
+    encryptSenderNew.input0 <== newBalance;
+    encryptSenderNew.input1 <== newBlinding;
+    encryptSenderNew.privateKey <== userPrivKey;
+    encryptSenderNew.ciphertext === newEncryptedBalance;
 
     // Add hidden signals to make sure that tampering with inputs will invalidate the snark proof
     // Squares are used to prevent optimizer from removing those constraints

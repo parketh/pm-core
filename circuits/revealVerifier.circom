@@ -1,6 +1,6 @@
 pragma circom 2.0.0;
 
-include "./shared/hasher.circom";
+include "./shared/encrypt.circom";
 
 template RevealVerifier() {
     // Public
@@ -8,12 +8,14 @@ template RevealVerifier() {
     // Private
     signal input balance;
     signal input blinding;
+    signal input privateKey;
 
     // Verify encrypted balance
-    component balanceHasher = BalanceHasher();
-    balanceHasher.balance <== balance;
-    balanceHasher.blinding <== blinding;
-    balanceHasher.encryptedBalance === encryptedBalance;
+    component encryptSender = ECDHPackedSelfEncrypt();
+    encryptSender.input0 <== balance;
+    encryptSender.input1 <== blinding;
+    encryptSender.privateKey <== privateKey;
+    encryptSender.ciphertext === encryptedBalance;
 }
 
 component main {public [encryptedBalance]} = RevealVerifier();

@@ -1,7 +1,7 @@
 pragma circom 2.0.0;
 
 include "../node_modules/circomlib/circuits/bitify.circom";
-include "./shared/hasher.circom";
+include "./shared/encrypt.circom";
 
 template WrapVerifier() {
     // Public
@@ -12,6 +12,7 @@ template WrapVerifier() {
     signal input balance;
     signal input blinding;
     signal input newBlinding;
+    signal input privateKey;
 
     // Range check: balance + amount must not overflow (126 bits for packed encryption)
     signal newBalance;
@@ -20,16 +21,18 @@ template WrapVerifier() {
     overflowCheck.in <== newBalance;
 
     // Verify encrypted balance
-    component balanceHasher = BalanceHasher();
-    balanceHasher.balance <== balance;
-    balanceHasher.blinding <== blinding;
-    balanceHasher.encryptedBalance === encryptedBalance;
+    component encryptBalance = ECDHPackedSelfEncrypt();
+    encryptBalance.input0 <== balance;
+    encryptBalance.input1 <== blinding;
+    encryptBalance.privateKey <== privateKey;
+    encryptBalance.ciphertext === encryptedBalance;
 
     // Verify new encrypted balance
-    component newBalanceHasher = BalanceHasher();
-    newBalanceHasher.balance <== balance + amount;  // Fixed: should be + not -
-    newBalanceHasher.blinding <== newBlinding;
-    newBalanceHasher.encryptedBalance === newEncryptedBalance;
+    component encryptNewBalance = ECDHPackedSelfEncrypt();
+    encryptNewBalance.input0 <== balance + amount;
+    encryptNewBalance.input1 <== newBlinding;
+    encryptNewBalance.privateKey <== privateKey;
+    encryptNewBalance.ciphertext === newEncryptedBalance;
 
     // Add hidden signals to make sure that tampering with recipient or fee will invalidate the snark proof
     // Most likely it is not required, but it's better to stay on the safe side and it only takes 2 constraints

@@ -20,19 +20,6 @@ template CommitmentHasher() {
     commitment <== commitmentHasher.out;
 }
 
-// Computes Poseidon(balance, blinding)
-template BalanceHasher() {
-    signal input balance;
-    signal input blinding;
-    signal output encryptedBalance;
-
-    component balanceHasher = Poseidon(2);
-    balanceHasher.inputs[0] <== balance;
-    balanceHasher.inputs[1] <== blinding;
-
-    encryptedBalance <== balanceHasher.out;
-}
-
 // Computes Poseidon(nullifier)
 template NullifierHashHasher() {
     signal input nullifier;
