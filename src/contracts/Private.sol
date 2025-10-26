@@ -7,10 +7,10 @@ import {
   ISendVerifier,
   IAcceptVerifier,
   ICancelVerifier,
-  IMintVerifier,
+  IWrapVerifier,
+  IUnwrapVerifier,
   IRevealVerifier,
-  IRevealToVerifier,
-  IBurnVerifier
+  IRevealToVerifier
 } from '../interfaces/IVerifier.sol';
 import {
   DuplicateCommitment,
@@ -37,10 +37,10 @@ abstract contract Private is ReentrancyGuard {
   ISendVerifier public immutable SEND_VERIFIER;
   IAcceptVerifier public immutable ACCEPT_VERIFIER;
   ICancelVerifier public immutable CANCEL_VERIFIER;
-  IMintVerifier public immutable MINT_VERIFIER;
+  IWrapVerifier public immutable WRAP_VERIFIER;
+  IUnwrapVerifier public immutable UNWRAP_VERIFIER;
   IRevealVerifier public immutable REVEAL_VERIFIER;
   IRevealToVerifier public immutable REVEAL_TO_VERIFIER;
-  IBurnVerifier public immutable BURN_VERIFIER;
 
   ///////////////////////////
   // STATE
@@ -123,8 +123,8 @@ abstract contract Private is ReentrancyGuard {
     bytes32 newEncryptedBlinding;
   }
 
-  struct MintParams {
-    /// amount to mint (unencrypted)
+  struct WrapParams {
+    /// amount to wrap (unencrypted)
     uint256 amount;
     /// new encrypted balance
     bytes32 newEncryptedBalance;
@@ -132,8 +132,8 @@ abstract contract Private is ReentrancyGuard {
     bytes32 newEncryptedBlinding;
   }
 
-  struct BurnParams {
-    /// amount to burn (unencrypted)
+  struct UnwrapParams {
+    /// amount to unwrap (unencrypted)
     uint256 amount;
     /// recipient address (can be different from spender)
     address recipient;
@@ -161,8 +161,8 @@ abstract contract Private is ReentrancyGuard {
   event Backup(address indexed user, bytes32 newEncryptedBlinding);
   event Reveal(address indexed user, uint256 amount);
   event RevealTo(address indexed user, address indexed viewer, bytes32 encryptedBalance);
-  event Mint(address indexed user, uint256 amount);
-  event Burn(address indexed user, address indexed recipient, uint256 amount, uint256 fee);
+  event Wrap(address indexed user, uint256 amount);
+  event Unwrap(address indexed user, address indexed recipient, uint256 amount, uint256 fee);
   event EncryptedBalance(address indexed user, bytes32 newEncryptedBalance);
 
   ///////////////////////////
@@ -174,7 +174,7 @@ abstract contract Private is ReentrancyGuard {
     _;
   }
 
-  function _onlyAdmin() internal {
+  function _onlyAdmin() internal view {
     if (msg.sender != ADMIN) {
       revert NotAdmin();
     }
@@ -191,8 +191,8 @@ abstract contract Private is ReentrancyGuard {
   /// @param _sendVerifier SNARK contract for verifying sends
   /// @param _acceptVerifier SNARK contract for verifying accepts
   /// @param _cancelVerifier SNARK contract for verifying cancels
-  /// @param _mintVerifier SNARK contract for verifying mints
-  /// @param _burnVerifier SNARK contract for accepting burn requests
+  /// @param _wrapVerifier SNARK contract for verifying wrap
+  /// @param _unwrapVerifier SNARK contract for verifying unwrap
   /// @param _revealVerifier SNARK contract for public verifiable balance reveals
   /// @param _revealToVerifier SNARK contract for permissioned verifiable balance reveals
   /// @param _withdrawFeeBps withdraw fee in basis points (10000 = 100%)
@@ -203,8 +203,8 @@ abstract contract Private is ReentrancyGuard {
     ISendVerifier _sendVerifier,
     IAcceptVerifier _acceptVerifier,
     ICancelVerifier _cancelVerifier,
-    IMintVerifier _mintVerifier,
-    IBurnVerifier _burnVerifier,
+    IWrapVerifier _wrapVerifier,
+    IUnwrapVerifier _unwrapVerifier,
     IRevealVerifier _revealVerifier,
     IRevealToVerifier _revealToVerifier,
     uint32 _withdrawFeeBps
@@ -225,8 +225,8 @@ abstract contract Private is ReentrancyGuard {
     SEND_VERIFIER = _sendVerifier;
     ACCEPT_VERIFIER = _acceptVerifier;
     CANCEL_VERIFIER = _cancelVerifier;
-    MINT_VERIFIER = _mintVerifier;
-    BURN_VERIFIER = _burnVerifier;
+    WRAP_VERIFIER = _wrapVerifier;
+    UNWRAP_VERIFIER = _unwrapVerifier;
     REVEAL_VERIFIER = _revealVerifier;
     REVEAL_TO_VERIFIER = _revealToVerifier;
     withdrawFeeBps = _withdrawFeeBps;
@@ -323,8 +323,6 @@ abstract contract Private is ReentrancyGuard {
           uint256(recipientPublicKey.y),
           uint256(params.encryptedDataRecipient),
           // ECDH encrypted data for sender backup
-          uint256(publicKeys[msg.sender].x),
-          uint256(publicKeys[msg.sender].y),
           uint256(params.encryptedDataSender),
           uint256(params.newEncryptedBlinding)
         ]
@@ -436,10 +434,9 @@ abstract contract Private is ReentrancyGuard {
     emit EncryptedBalance(msg.sender, params.newEncryptedBalance);
   }
 
-  /// @notice Send tokens to contract and request mint to account
-  /// @notice Can only be called by admin
-  /// @param params mint params
-  function mint(MintParams calldata params, Proof calldata proof) external payable nonReentrant {
+  /// @notice Send tokens or ETH to contract wrap them to encrypted form
+  /// @param params wrap params
+  function wrap(WrapParams calldata params, Proof calldata proof) external payable nonReentrant {
     // check recipient is registered
     if (publicKeys[msg.sender].x == bytes32(0) || publicKeys[msg.sender].y == bytes32(0)) {
       revert UnregisteredUser(msg.sender);
@@ -452,7 +449,7 @@ abstract contract Private is ReentrancyGuard {
 
     // verify proof
     if (
-      !MINT_VERIFIER.verifyProof(
+      !WRAP_VERIFIER.verifyProof(
         proof.pA,
         proof.pB,
         proof.pC,
@@ -469,7 +466,7 @@ abstract contract Private is ReentrancyGuard {
     encryptedBalances[msg.sender] = params.newEncryptedBalance;
 
     // emit events
-    emit Mint(msg.sender, params.amount);
+    emit Wrap(msg.sender, params.amount);
     emit Backup(msg.sender, params.newEncryptedBlinding);
     emit EncryptedBalance(msg.sender, params.newEncryptedBalance);
   }
@@ -477,9 +474,12 @@ abstract contract Private is ReentrancyGuard {
   /// @notice Implemented by child contract
   function processDeposit(uint256 amount) internal virtual;
 
-  /// @notice Burn funds from an account to receive ETH or tokens
-  /// @param params burn params
-  function burn(BurnParams calldata params, Proof calldata proof) external payable nonReentrant {
+  /// @notice Unwrap funds from an account to receive unencrypted ETH or tokens
+  /// @param params unwrap params
+  function unwrap(
+    UnwrapParams calldata params,
+    Proof calldata proof
+  ) external payable nonReentrant {
     // check recipient is registered
     if (
       publicKeys[params.recipient].x == bytes32(0) || publicKeys[params.recipient].y == bytes32(0)
@@ -494,7 +494,7 @@ abstract contract Private is ReentrancyGuard {
 
     // verify proof
     if (
-      !BURN_VERIFIER.verifyProof(
+      !UNWRAP_VERIFIER.verifyProof(
         proof.pA,
         proof.pB,
         proof.pC,
@@ -513,7 +513,7 @@ abstract contract Private is ReentrancyGuard {
     encryptedBalances[msg.sender] = params.newEncryptedBalance;
 
     // emit events
-    emit Burn(msg.sender, params.recipient, params.amount, fee);
+    emit Unwrap(msg.sender, params.recipient, params.amount, fee);
     emit EncryptedBalance(msg.sender, params.newEncryptedBalance);
   }
 

@@ -3,7 +3,7 @@ pragma circom 2.0.0;
 include "../node_modules/circomlib/circuits/bitify.circom";
 include "./shared/hasher.circom";
 
-template MintVerifier() {
+template UnwrapVerifier() {
     // Public
     signal input encryptedBalance;
     signal input amount;
@@ -13,11 +13,11 @@ template MintVerifier() {
     signal input blinding;
     signal input newBlinding;
 
-    // Range check: balance + amount must not overflow (126 bits for packed encryption)
-    signal newBalance;
-    newBalance <== balance + amount;
-    component overflowCheck = Num2Bits(126);
-    overflowCheck.in <== newBalance;
+    // Range check: amount <= balance (over 126 bits for packed encryption)
+    component amountCheck = LessEqThan(126);
+    amountCheck.in[0] <== amount;
+    amountCheck.in[1] <== balance;
+    amountCheck.out === 1;
 
     // Verify encrypted balance
     component balanceHasher = BalanceHasher();
@@ -27,7 +27,7 @@ template MintVerifier() {
 
     // Verify new encrypted balance
     component newBalanceHasher = BalanceHasher();
-    newBalanceHasher.balance <== balance + amount;  // Fixed: should be + not -
+    newBalanceHasher.balance <== balance - amount;
     newBalanceHasher.blinding <== newBlinding;
     newBalanceHasher.encryptedBalance === newEncryptedBalance;
 
@@ -42,4 +42,4 @@ template MintVerifier() {
     newEncryptedBalanceSquare <== newEncryptedBalance * newEncryptedBalance;
 }
 
-component main {public [encryptedBalance, amount, newEncryptedBalance]} = MintVerifier();
+component main {public [encryptedBalance, amount, newEncryptedBalance]} = UnwrapVerifier();

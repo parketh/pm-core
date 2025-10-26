@@ -15,7 +15,7 @@ interface ISendVerifier {
     uint256[2] calldata _pA,
     uint256[2][2] calldata _pB,
     uint256[2] calldata _pC,
-    uint256[12] calldata _pubSignals
+    uint256[10] calldata _pubSignals
   ) external view returns (bool);
 }
 
@@ -37,7 +37,7 @@ interface ICancelVerifier {
   ) external view returns (bool);
 }
 
-interface IMintVerifier {
+interface IWrapVerifier {
   function verifyProof(
     uint256[2] calldata _pA,
     uint256[2][2] calldata _pB,
@@ -46,7 +46,7 @@ interface IMintVerifier {
   ) external view returns (bool);
 }
 
-interface IBurnVerifier {
+interface IUnwrapVerifier {
   function verifyProof(
     uint256[2] calldata _pA,
     uint256[2][2] calldata _pB,

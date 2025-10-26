@@ -7,10 +7,10 @@ import {
   ISendVerifier,
   IAcceptVerifier,
   ICancelVerifier,
-  IMintVerifier,
+  IWrapVerifier,
+  IUnwrapVerifier,
   IRevealVerifier,
-  IRevealToVerifier,
-  IBurnVerifier
+  IRevealToVerifier
 } from '../interfaces/IVerifier.sol';
 import {
   WrongAmountTransferred,
@@ -27,8 +27,8 @@ contract PrivateETH is Private {
     ISendVerifier _sendVerifier,
     IAcceptVerifier _acceptVerifier,
     ICancelVerifier _cancelVerifier,
-    IMintVerifier _mintVerifier,
-    IBurnVerifier _burnVerifier,
+    IWrapVerifier _wrapVerifier,
+    IUnwrapVerifier _unwrapVerifier,
     IRevealVerifier _revealVerifier,
     IRevealToVerifier _revealToVerifier,
     uint32 _withdrawFeeBps
@@ -40,8 +40,8 @@ contract PrivateETH is Private {
       _sendVerifier,
       _acceptVerifier,
       _cancelVerifier,
-      _mintVerifier,
-      _burnVerifier,
+      _wrapVerifier,
+      _unwrapVerifier,
       _revealVerifier,
       _revealToVerifier,
       _withdrawFeeBps

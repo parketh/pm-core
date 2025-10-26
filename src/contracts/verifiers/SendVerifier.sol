@@ -70,17 +70,11 @@ contract SendVerifier {
     uint256 constant IC8x = 19296023978964872046670743106959841915123092623973591186388960644596553227236;
     uint256 constant IC8y = 453525219540462926404443823447231682228444317834022175328058604464121730534;
     
-    uint256 constant IC9x = 6495498754126349467847113327112129305455291968127463242105352325659578926347;
-    uint256 constant IC9y = 9464968637454634350445197363637773448031556388860080606744228821862548674086;
+    uint256 constant IC9x = 14890742228603889588077310731799842958701101362350685699597688284977466883778;
+    uint256 constant IC9y = 7461698346718608870387970230640182007755544773057566140816800400685583035040;
     
-    uint256 constant IC10x = 13844480183729779556231763322310908082857508049226817092081082575425473469521;
-    uint256 constant IC10y = 7999836984858129976267008411997166263989041676606523738393599629242257991212;
-    
-    uint256 constant IC11x = 11757206992038876245378858536853438587300818455109936588686475548534928845895;
-    uint256 constant IC11y = 14000065185139072104337780018065220491767667403781326477720330427118648597029;
-    
-    uint256 constant IC12x = 7338791161778832128538828099929794220540377771722972097737905963737686708058;
-    uint256 constant IC12y = 12865732963480177355200799755613502946949458852050195313869108331250397116927;
+    uint256 constant IC10x = 13343600364157646666018027806967811617563675485797293899670737576552772810944;
+    uint256 constant IC10y = 12581275970085428071813351992262514767012630845627846431711587205146592249491;
     
  
     // Memory data
@@ -89,7 +83,7 @@ contract SendVerifier {
 
     uint16 constant pLastMem = 896;
 
-    function verifyProof(uint[2] calldata _pA, uint[2][2] calldata _pB, uint[2] calldata _pC, uint[12] calldata _pubSignals) public view returns (bool) {
+    function verifyProof(uint[2] calldata _pA, uint[2][2] calldata _pB, uint[2] calldata _pC, uint[10] calldata _pubSignals) public view returns (bool) {
         assembly {
             function checkField(v) {
                 if iszero(lt(v, r)) {
@@ -152,10 +146,6 @@ contract SendVerifier {
                 g1_mulAccC(_pVk, IC9x, IC9y, calldataload(add(pubSignals, 256)))
                 
                 g1_mulAccC(_pVk, IC10x, IC10y, calldataload(add(pubSignals, 288)))
-                
-                g1_mulAccC(_pVk, IC11x, IC11y, calldataload(add(pubSignals, 320)))
-                
-                g1_mulAccC(_pVk, IC12x, IC12y, calldataload(add(pubSignals, 352)))
                 
 
                 // -A
@@ -229,10 +219,6 @@ contract SendVerifier {
             checkField(calldataload(add(_pubSignals, 256)))
             
             checkField(calldataload(add(_pubSignals, 288)))
-            
-            checkField(calldataload(add(_pubSignals, 320)))
-            
-            checkField(calldataload(add(_pubSignals, 352)))
             
 
             // Validate all evaluations

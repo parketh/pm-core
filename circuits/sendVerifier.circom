@@ -13,10 +13,8 @@ template SendVerifier() {
     signal input newEncryptedBalance;
     signal input receiverPublicKeyX;
     signal input receiverPublicKeyY;
-    signal input ciphertextRecipient;  // Encrypt(amount, nullifier, recipientPubKey) for recipient
-    signal input senderPublicKeyX;
-    signal input senderPublicKeyY;
-    signal input ciphertextSender;     // Encrypt(amount, nullifier, senderPubKey) for sender backup
+    signal input ciphertextRecipient;  // Encrypt(amount, nullifier) for recipient
+    signal input ciphertextSender;     // Encrypt(amount, nullifier) for sender backup
     signal input newEncryptedBlinding; // Encrypt(newBlinding) for sender backup
 
     // Private inputs
@@ -86,4 +84,4 @@ template SendVerifier() {
     newEncryptedBalanceSquare <== newEncryptedBalance * newEncryptedBalance;
 }
 
-component main {public [sender, recipient, commitment, encryptedBalance, newEncryptedBalance, receiverPublicKeyX, receiverPublicKeyY, ciphertextRecipient, senderPublicKeyX, senderPublicKeyY, ciphertextSender, newEncryptedBlinding]} = SendVerifier();
+component main {public [sender, recipient, commitment, encryptedBalance, newEncryptedBalance, receiverPublicKeyX, receiverPublicKeyY, ciphertextRecipient, ciphertextSender, newEncryptedBlinding]} = SendVerifier();
