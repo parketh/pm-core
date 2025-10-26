@@ -53,7 +53,7 @@ template ECDHPackedEncrypt() {
     encrypt.nonce <== nonce;
     encrypt.plaintext <== packed;
     encrypt.senderPrivKey <== senderPrivKey;
-    encrypt.ciphertext === ciphertext;
+    ciphertext <== encrypt.ciphertext;
 }
 
 template ECDHEncrypt() {

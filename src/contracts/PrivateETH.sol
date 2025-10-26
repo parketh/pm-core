@@ -28,9 +28,9 @@ contract PrivateETH is Private {
     IAcceptVerifier _acceptVerifier,
     ICancelVerifier _cancelVerifier,
     IMintVerifier _mintVerifier,
+    IBurnVerifier _burnVerifier,
     IRevealVerifier _revealVerifier,
     IRevealToVerifier _revealToVerifier,
-    IBurnVerifier _burnVerifier,
     uint32 _withdrawFeeBps
   )
     Private(
@@ -41,9 +41,9 @@ contract PrivateETH is Private {
       _acceptVerifier,
       _cancelVerifier,
       _mintVerifier,
+      _burnVerifier,
       _revealVerifier,
       _revealToVerifier,
-      _burnVerifier,
       _withdrawFeeBps
     )
   {}

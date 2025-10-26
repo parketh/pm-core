@@ -4,6 +4,7 @@ out/
 node_modules/
 lib/
 build/
+artifacts/
 
 # Ignores development broadcast logs
 !/broadcast

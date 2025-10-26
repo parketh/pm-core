@@ -174,9 +174,9 @@ abstract contract Private is ReentrancyGuard {
   /// @param _acceptVerifier SNARK contract for verifying accepts
   /// @param _cancelVerifier SNARK contract for verifying cancels
   /// @param _mintVerifier SNARK contract for verifying mints
+  /// @param _burnVerifier SNARK contract for accepting burn requests
   /// @param _revealVerifier SNARK contract for public verifiable balance reveals
   /// @param _revealToVerifier SNARK contract for permissioned verifiable balance reveals
-  /// @param _burnVerifier SNARK contract for accepting burn requests
   /// @param _withdrawFeeBps withdraw fee in basis points (10000 = 100%)
   constructor(
     address _admin,
@@ -186,9 +186,9 @@ abstract contract Private is ReentrancyGuard {
     IAcceptVerifier _acceptVerifier,
     ICancelVerifier _cancelVerifier,
     IMintVerifier _mintVerifier,
+    IBurnVerifier _burnVerifier,
     IRevealVerifier _revealVerifier,
     IRevealToVerifier _revealToVerifier,
-    IBurnVerifier _burnVerifier,
     uint32 _withdrawFeeBps
   ) {
     ADMIN = _admin;
@@ -199,9 +199,9 @@ abstract contract Private is ReentrancyGuard {
     ACCEPT_VERIFIER = _acceptVerifier;
     CANCEL_VERIFIER = _cancelVerifier;
     MINT_VERIFIER = _mintVerifier;
+    BURN_VERIFIER = _burnVerifier;
     REVEAL_VERIFIER = _revealVerifier;
     REVEAL_TO_VERIFIER = _revealToVerifier;
-    BURN_VERIFIER = _burnVerifier;
     withdrawFeeBps = _withdrawFeeBps;
   }
 
@@ -266,7 +266,7 @@ abstract contract Private is ReentrancyGuard {
 
     // verify proof
     PublicKey memory recipientPublicKey = params.useAdminFallback
-      ? PublicKey(ADMIN_PUBLIC_KEY_X, ADMIN_PUBLIC_KEY_Y)
+      ? PublicKey({ x: ADMIN_PUBLIC_KEY_X, y: ADMIN_PUBLIC_KEY_Y })
       : publicKeys[params.recipient];
     if (
       !SEND_VERIFIER.verifyProof(
