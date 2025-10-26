@@ -13,8 +13,8 @@ template BurnVerifier() {
     signal input blinding;
     signal input newBlinding;
 
-    // Range check: amount <= balance (over 252 bits for BabyJubJub)
-    component amountCheck = LessEqThan(252);
+    // Range check: amount <= balance (over 126 bits for packed encryption)
+    component amountCheck = LessEqThan(126);
     amountCheck.in[0] <== amount;
     amountCheck.in[1] <== balance;
     amountCheck.out === 1;

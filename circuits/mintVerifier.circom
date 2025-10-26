@@ -13,10 +13,10 @@ template MintVerifier() {
     signal input blinding;
     signal input newBlinding;
 
-    // Range check: balance + amount must not overflow (252 bits for BabyJubJub)
+    // Range check: balance + amount must not overflow (126 bits for packed encryption)
     signal newBalance;
     newBalance <== balance + amount;
-    component overflowCheck = Num2Bits(252);
+    component overflowCheck = Num2Bits(126);
     overflowCheck.in <== newBalance;
 
     // Verify encrypted balance
@@ -27,7 +27,7 @@ template MintVerifier() {
 
     // Verify new encrypted balance
     component newBalanceHasher = BalanceHasher();
-    newBalanceHasher.balance <== balance - amount;
+    newBalanceHasher.balance <== balance + amount;  // Fixed: should be + not -
     newBalanceHasher.blinding <== newBlinding;
     newBalanceHasher.encryptedBalance === newEncryptedBalance;
 

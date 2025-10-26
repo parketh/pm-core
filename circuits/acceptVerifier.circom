@@ -18,13 +18,14 @@ template AcceptVerifier() {
     signal input blinding;
     signal input newBlinding;
 
-    // Range check: balance + amount must not overflow (252 bits for BabyJubJub)
+    // Range check: balance + amount must not overflow 
+    // `amount` is max 126 bits in packed Babyjubjub felt
     signal newBalance;
     newBalance <== balance + amount;
-    component overflowCheck = Num2Bits(252);
+    component overflowCheck = Num2Bits(126);
     overflowCheck.in <== newBalance;
 
-    // Verify send commitment
+    // Verify commitment
     component commitmentHasher = CommitmentHasher();
     commitmentHasher.sender <== sender;
     commitmentHasher.recipient <== recipient;

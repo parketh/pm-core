@@ -17,7 +17,7 @@ error AlreadyRegistered();
 error NoPendingCommitment();
 
 /// @notice Unregistered user
-error UnregisteredUser();
+error UnregisteredUser(address user);
 
 /// @notice Amount is zero
 error AmountZero();

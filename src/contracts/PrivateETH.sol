@@ -6,6 +6,7 @@ import {
   IRegisterVerifier,
   ISendVerifier,
   IAcceptVerifier,
+  ICancelVerifier,
   IMintVerifier,
   IRevealVerifier,
   IRevealToVerifier,
@@ -21,10 +22,11 @@ import {
 contract PrivateETH is Private {
   constructor(
     address _admin,
-    bytes32 _adminPublicKey,
+    PublicKey memory _adminPublicKey,
     IRegisterVerifier _registerVerifier,
     ISendVerifier _sendVerifier,
     IAcceptVerifier _acceptVerifier,
+    ICancelVerifier _cancelVerifier,
     IMintVerifier _mintVerifier,
     IRevealVerifier _revealVerifier,
     IRevealToVerifier _revealToVerifier,
@@ -37,6 +39,7 @@ contract PrivateETH is Private {
       _registerVerifier,
       _sendVerifier,
       _acceptVerifier,
+      _cancelVerifier,
       _mintVerifier,
       _revealVerifier,
       _revealToVerifier,

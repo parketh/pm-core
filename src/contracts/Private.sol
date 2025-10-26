@@ -6,6 +6,7 @@ import {
   IRegisterVerifier,
   ISendVerifier,
   IAcceptVerifier,
+  ICancelVerifier,
   IMintVerifier,
   IRevealVerifier,
   IRevealToVerifier,
@@ -27,10 +28,12 @@ abstract contract Private is ReentrancyGuard {
   ///////////////////////////
 
   address public immutable ADMIN;
-  bytes32 public immutable ADMIN_PUBLIC_KEY;
+  bytes32 public immutable ADMIN_PUBLIC_KEY_X;
+  bytes32 public immutable ADMIN_PUBLIC_KEY_Y;
   IRegisterVerifier public immutable REGISTER_VERIFIER;
   ISendVerifier public immutable SEND_VERIFIER;
   IAcceptVerifier public immutable ACCEPT_VERIFIER;
+  ICancelVerifier public immutable CANCEL_VERIFIER;
   IMintVerifier public immutable MINT_VERIFIER;
   IRevealVerifier public immutable REVEAL_VERIFIER;
   IRevealToVerifier public immutable REVEAL_TO_VERIFIER;
@@ -86,11 +89,11 @@ abstract contract Private is ReentrancyGuard {
     bytes32 commitment;
     /// use admin fallback for sharing encrypted data (must be enabled if recipient unregistered)
     bool useAdminFallback;
-    /// encrypt(amount, nullifier) using sender's public key
-    bytes encryptedDataSender;
-    /// encrypt(amount, nullifier) using recipient's public key
+    /// ECDH encrypted (amount, nullifier) using sender's public key (for sender's records)
+    bytes32 encryptedDataSender;
+    /// ECDH encrypted (amount, nullifier) using recipient's public key
     /// or admin public key as fallback if recipient is unregistered
-    bytes encryptedDataRecipient;
+    bytes32 encryptedDataRecipient;
     /// new encrypted balance
     bytes32 newEncryptedBalance;
     /// new blinding encrypted using sender's public key
@@ -147,8 +150,8 @@ abstract contract Private is ReentrancyGuard {
     address indexed sender,
     address indexed recipient,
     bool useAdminFallback,
-    bytes encryptedDataSender,
-    bytes encryptedDataRecipient
+    bytes32 encryptedDataSender,
+    bytes32 encryptedDataRecipient
   );
   event Accept(address indexed sender, address indexed recipient, bytes32 commitment);
   event Cancel(address indexed sender, address indexed recipient, bytes32 commitment);
@@ -169,6 +172,7 @@ abstract contract Private is ReentrancyGuard {
   /// @param _registerVerifier SNARK contract for verifying registrations
   /// @param _sendVerifier SNARK contract for verifying sends
   /// @param _acceptVerifier SNARK contract for verifying accepts
+  /// @param _cancelVerifier SNARK contract for verifying cancels
   /// @param _mintVerifier SNARK contract for verifying mints
   /// @param _revealVerifier SNARK contract for public verifiable balance reveals
   /// @param _revealToVerifier SNARK contract for permissioned verifiable balance reveals
@@ -176,10 +180,11 @@ abstract contract Private is ReentrancyGuard {
   /// @param _withdrawFeeBps withdraw fee in basis points (10000 = 100%)
   constructor(
     address _admin,
-    bytes32 _adminPublicKey,
+    PublicKey memory _adminPublicKey,
     IRegisterVerifier _registerVerifier,
     ISendVerifier _sendVerifier,
     IAcceptVerifier _acceptVerifier,
+    ICancelVerifier _cancelVerifier,
     IMintVerifier _mintVerifier,
     IRevealVerifier _revealVerifier,
     IRevealToVerifier _revealToVerifier,
@@ -187,10 +192,12 @@ abstract contract Private is ReentrancyGuard {
     uint32 _withdrawFeeBps
   ) {
     ADMIN = _admin;
-    ADMIN_PUBLIC_KEY = _adminPublicKey;
+    ADMIN_PUBLIC_KEY_X = _adminPublicKey.x;
+    ADMIN_PUBLIC_KEY_Y = _adminPublicKey.y;
     REGISTER_VERIFIER = _registerVerifier;
     SEND_VERIFIER = _sendVerifier;
     ACCEPT_VERIFIER = _acceptVerifier;
+    CANCEL_VERIFIER = _cancelVerifier;
     MINT_VERIFIER = _mintVerifier;
     REVEAL_VERIFIER = _revealVerifier;
     REVEAL_TO_VERIFIER = _revealToVerifier;
@@ -244,15 +251,23 @@ abstract contract Private is ReentrancyGuard {
       revert ExistingSendRequest();
     }
 
+    // check sender is registered
+    if (publicKeys[msg.sender].x == bytes32(0) || publicKeys[msg.sender].y == bytes32(0)) {
+      revert UnregisteredUser(msg.sender);
+    }
+
     // check recipient is registered
     if (
       !params.useAdminFallback &&
       (publicKeys[params.recipient].x == bytes32(0) || publicKeys[params.recipient].y == bytes32(0))
     ) {
-      revert UnregisteredUser();
+      revert UnregisteredUser(params.recipient);
     }
 
     // verify proof
+    PublicKey memory recipientPublicKey = params.useAdminFallback
+      ? PublicKey(ADMIN_PUBLIC_KEY_X, ADMIN_PUBLIC_KEY_Y)
+      : publicKeys[params.recipient];
     if (
       !SEND_VERIFIER.verifyProof(
         proof.pA,
@@ -265,7 +280,16 @@ abstract contract Private is ReentrancyGuard {
           uint256(params.commitment),
           // account ownership
           uint256(encryptedBalances[msg.sender]),
-          uint256(params.newEncryptedBalance)
+          uint256(params.newEncryptedBalance),
+          // ECDH encrypted data for recipient
+          uint256(recipientPublicKey.x),
+          uint256(recipientPublicKey.y),
+          uint256(params.encryptedDataRecipient),
+          // ECDH encrypted data for sender backup
+          uint256(publicKeys[msg.sender].x),
+          uint256(publicKeys[msg.sender].y),
+          uint256(params.encryptedDataSender),
+          uint256(params.newEncryptedBlinding)
         ]
       )
     ) {
@@ -284,8 +308,8 @@ abstract contract Private is ReentrancyGuard {
       msg.sender,
       params.recipient,
       params.useAdminFallback,
-      params.encryptedDataRecipient,
-      params.encryptedDataSender
+      params.encryptedDataSender,
+      params.encryptedDataRecipient
     );
     emit Backup(msg.sender, params.newEncryptedBlinding);
   }
@@ -347,7 +371,7 @@ abstract contract Private is ReentrancyGuard {
 
     // verify proof
     if (
-      !SEND_VERIFIER.verifyProof(
+      !CANCEL_VERIFIER.verifyProof(
         proof.pA,
         proof.pB,
         proof.pC,
@@ -381,7 +405,7 @@ abstract contract Private is ReentrancyGuard {
   function mint(MintParams calldata params, Proof calldata proof) external payable nonReentrant {
     // check recipient is registered
     if (publicKeys[msg.sender].x == bytes32(0) || publicKeys[msg.sender].y == bytes32(0)) {
-      revert UnregisteredUser();
+      revert UnregisteredUser(msg.sender);
     }
 
     // check amount is non-zero
@@ -423,7 +447,7 @@ abstract contract Private is ReentrancyGuard {
     if (
       publicKeys[params.recipient].x == bytes32(0) || publicKeys[params.recipient].y == bytes32(0)
     ) {
-      revert UnregisteredUser();
+      revert UnregisteredUser(params.recipient);
     }
 
     // check amount is non-zero
@@ -437,7 +461,7 @@ abstract contract Private is ReentrancyGuard {
         proof.pA,
         proof.pB,
         proof.pC,
-        [params.amount, uint256(encryptedBalances[msg.sender]), uint256(params.newEncryptedBalance)]
+        [uint256(encryptedBalances[msg.sender]), params.amount, uint256(params.newEncryptedBalance)]
       )
     ) {
       revert InvalidProof();
@@ -488,7 +512,7 @@ abstract contract Private is ReentrancyGuard {
     // check viewer is registered
     PublicKey storage viewerPublicKey = publicKeys[viewer];
     if (viewerPublicKey.x == bytes32(0) || viewerPublicKey.y == bytes32(0)) {
-      revert UnregisteredUser();
+      revert UnregisteredUser(viewer);
     }
 
     // verify proof
