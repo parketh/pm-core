@@ -21,7 +21,8 @@ import {
   NoPendingCommitment,
   AmountZero,
   MissingAdmin,
-  MissingPublicKey
+  MissingPublicKey,
+  NotAdmin
 } from '../Errors.sol';
 
 abstract contract Private is ReentrancyGuard {
@@ -163,6 +164,21 @@ abstract contract Private is ReentrancyGuard {
   event Mint(address indexed user, uint256 amount);
   event Burn(address indexed user, address indexed recipient, uint256 amount, uint256 fee);
   event EncryptedBalance(address indexed user, bytes32 newEncryptedBalance);
+
+  ///////////////////////////
+  // MODIFIERS
+  ///////////////////////////
+
+  modifier onlyAdmin() {
+    _onlyAdmin();
+    _;
+  }
+
+  function _onlyAdmin() internal {
+    if (msg.sender != ADMIN) {
+      revert NotAdmin();
+    }
+  }
 
   ///////////////////////////
   // METHODS
@@ -557,5 +573,11 @@ abstract contract Private is ReentrancyGuard {
     }
 
     emit RevealTo(msg.sender, viewer, reencryptedBalance);
+  }
+
+  /// @notice Set withdraw fee
+  /// @param newWithdrawFeeBps new withdraw fee in basis points (10000 = 100%)
+  function setWithdrawFee(uint32 newWithdrawFeeBps) external onlyAdmin {
+    withdrawFeeBps = newWithdrawFeeBps;
   }
 }

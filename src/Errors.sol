@@ -42,3 +42,6 @@ error FeePaymentFailed();
 
 /// @notice ETH transfer received for a ERC20 tx
 error EthTransferred();
+
+/// @notice Not admin
+error NotAdmin();
