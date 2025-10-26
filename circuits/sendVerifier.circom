@@ -13,8 +13,8 @@ template SendVerifier() {
     signal input newEncryptedBalance;
     signal input receiverPublicKeyX;
     signal input receiverPublicKeyY;
-    signal input ciphertextRecipient;  // Encrypt(amount, nullifier) for recipient
-    signal input ciphertextSender;     // Encrypt(amount, nullifier) for sender backup
+    signal input ciphertextRecipient;  // Encrypt(nullifier, amount) for recipient
+    signal input ciphertextSender;     // Encrypt(nullifier, amount) for sender backup
 
     // Private inputs
     signal input amount;
@@ -40,32 +40,32 @@ template SendVerifier() {
 
     // Verify encrypted balance
     component encryptBalance = ECDHPackedSelfEncrypt();
-    encryptBalance.input0 <== balance;
-    encryptBalance.input1 <== blinding;
+    encryptBalance.input0 <== blinding;
+    encryptBalance.input1 <== balance;
     encryptBalance.privateKey <== senderPrivKey;
     encryptBalance.ciphertext === encryptedBalance;
 
     // Verify new encrypted balance
     component encryptNewBalance = ECDHPackedSelfEncrypt();
-    encryptNewBalance.input0 <== balance - amount;
-    encryptNewBalance.input1 <== newBlinding;
+    encryptNewBalance.input0 <== newBlinding;
+    encryptNewBalance.input1 <== balance - amount;
     encryptNewBalance.privateKey <== senderPrivKey;
     encryptNewBalance.ciphertext === newEncryptedBalance;
 
-    // Verify ECDH packed encryption for recipient (amount, nullifier)
+    // Verify ECDH packed encryption for recipient (nullifier, amount, nonce)
     component encryptAmountRecipient = ECDHPackedEncrypt();
     encryptAmountRecipient.recipientPublicKeyX <== receiverPublicKeyX;
     encryptAmountRecipient.recipientPublicKeyY <== receiverPublicKeyY;
-    encryptAmountRecipient.input0 <== amount;
-    encryptAmountRecipient.input1 <== nullifier;
+    encryptAmountRecipient.input0 <== nullifier;
+    encryptAmountRecipient.input1 <== amount;
     encryptAmountRecipient.senderPrivKey <== senderPrivKey;
     encryptAmountRecipient.nonce <== 0;
     encryptAmountRecipient.ciphertext === ciphertextRecipient;
 
-    // Verify ECDH packed encryption for sender backup (amount, nullifier)
+    // Verify ECDH packed encryption for sender backup (nullifier, amount)
     component encryptAmountSender = ECDHPackedSelfEncrypt();
-    encryptAmountSender.input0 <== amount;
-    encryptAmountSender.input1 <== nullifier;
+    encryptAmountSender.input0 <== nullifier;
+    encryptAmountSender.input1 <== amount;
     encryptAmountSender.privateKey <== senderPrivKey;
     encryptAmountSender.ciphertext === ciphertextSender;
 

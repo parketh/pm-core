@@ -201,12 +201,17 @@ describe('PrivateETH', function () {
     const contractEncryptedBalance = await privateETH.encryptedBalances(alice.address)
     expect(contractEncryptedBalance).to.equal(bigintToHex(encryptedBalance))
 
-    // check event
+    // check events
     const registerEvt = receipt.events[0]
     expect(registerEvt.event).to.equal('Register')
     expect(registerEvt.args.user).to.equal(alice.address)
     expect(registerEvt.args.publicKey.x).to.equal(bigintToHex(alicePubKey.x))
     expect(registerEvt.args.publicKey.y).to.equal(bigintToHex(alicePubKey.y))
+
+    const encryptedBalanceEvt = receipt.events[1]
+    expect(encryptedBalanceEvt.event).to.equal('EncryptedBalance')
+    expect(encryptedBalanceEvt.args.user).to.equal(alice.address)
+    expect(encryptedBalanceEvt.args.newEncryptedBalance).to.equal(bigintToHex(encryptedBalance))
   })
 
   it('register(): should revert if public key is empty', async () => {
@@ -298,12 +303,17 @@ describe('PrivateETH', function () {
     expect(wrapEvt.event).to.equal('Wrap')
     expect(wrapEvt.args.user).to.equal(alice.address)
     expect(wrapEvt.args.amount).to.equal(ethers.utils.parseEther('1').toString())
+
+    const encryptedBalanceEvt = receipt.events[1]
+    expect(encryptedBalanceEvt.event).to.equal('EncryptedBalance')
+    expect(encryptedBalanceEvt.args.user).to.equal(alice.address)
+    expect(encryptedBalanceEvt.args.newEncryptedBalance).to.equal(bigintToHex(newEncryptedBalance))
   })
 
   it('send(): should send funds to a registered recipient correctly', async () => {
     // register alice
     const {
-      encryptedBalance: encryptedBalanceA,
+      encryptedBalance: balanceAlice,
       proof: proofA,
       registerParams: registerParamsA,
     } = await prepareRegister(alicePrivKey, alicePubKey)
@@ -319,21 +329,28 @@ describe('PrivateETH', function () {
 
     // alice wrap ETH -> pETH
     const {
-      newEncryptedBalance: newEncryptedBalanceA,
+      newEncryptedBalance: balanceAlice2,
       proof: wrapProofA,
       wrapParams: wrapParamsA,
-    } = await prepareWrap(alicePrivKey, ethers.utils.parseEther('1').toString(), encryptedBalanceA)
+    } = await prepareWrap(alicePrivKey, ethers.utils.parseEther('1').toString(), balanceAlice)
     await expect(
       privateETH
         .connect(alice)
         .wrap(wrapParamsA, wrapProofA.proof, { value: ethers.utils.parseEther('1') }),
     ).to.not.be.reverted
 
+    // cache state
+    const contractBalanceBobBefore = await privateETH.encryptedBalances(bob.address)
+
     // send funds from alice to bob
-    const { proof: proofSend, sendParams: sendParamsSend } = await prepareSend(
+    const {
+      newEncryptedBalance: balanceAlice3,
+      proof: proofSend,
+      sendParams: sendParamsSend,
+    } = await prepareSend(
       alice.address,
       bob.address,
-      newEncryptedBalanceA,
+      balanceAlice2,
       ethers.utils.parseEther('1').toString(),
       alicePrivKey,
       bobPubKey,
@@ -342,12 +359,33 @@ describe('PrivateETH', function () {
     const receipt = await tx.wait()
 
     // check state
-    const contractEncryptedBalance = await privateETH.encryptedBalances(alice.address)
-    expect(contractEncryptedBalance).to.equal(bigintToHex(newEncryptedBalanceA))
+    const contractBalanceAlice = await privateETH.encryptedBalances(alice.address)
+    expect(contractBalanceAlice).to.equal(bigintToHex(balanceAlice3))
+    const contractBalanceBob = await privateETH.encryptedBalances(bob.address)
+    expect(contractBalanceBob).to.equal(contractBalanceBobBefore) // unchanged
 
     // check emitted events
     const sendEvt = receipt.events[0]
-    await expect(privateETH.connect(alice).send(sendParamsSend, proofSend.proof)).to.not.be.reverted
+    expect(sendEvt.event).to.equal('Send')
+    expect(sendEvt.args.sender).to.equal(alice.address)
+    expect(sendEvt.args.recipient).to.equal(bob.address)
+
+    const encryptedBalanceEvt = receipt.events[1]
+    expect(encryptedBalanceEvt.event).to.equal('EncryptedBalance')
+    expect(encryptedBalanceEvt.args.user).to.equal(alice.address)
+    expect(encryptedBalanceEvt.args.newEncryptedBalance).to.equal(bigintToHex(balanceAlice3))
+
+    const encryptedDataSenderEvt = receipt.events[2]
+    expect(encryptedDataSenderEvt.event).to.equal('ShareData')
+    expect(encryptedDataSenderEvt.args.sender).to.equal(alice.address)
+    expect(encryptedDataSenderEvt.args.recipient).to.equal(bob.address)
+    expect(encryptedDataSenderEvt.args.useAdminFallback).to.equal(false)
+    expect(encryptedDataSenderEvt.args.encryptedDataSender).to.equal(
+      sendParamsSend.encryptedDataSender,
+    )
+    expect(encryptedDataSenderEvt.args.encryptedDataRecipient).to.equal(
+      sendParamsSend.encryptedDataRecipient,
+    )
   })
 })
 
@@ -358,7 +396,7 @@ describe('PrivateETH', function () {
 const prepareRegister = async (userPrivKey: bigint, userPubKey: PublicKey) => {
   // generate blinding and encrypted balance
   const blinding = await generateBlinding()
-  const encryptedBalance = await encryptSelfPacked(0n, blinding, userPrivKey)
+  const encryptedBalance = await encryptSelfPacked(blinding, 0n, userPrivKey)
 
   // generate proof
   const rawInputs = {
@@ -383,7 +421,7 @@ const prepareRegister = async (userPrivKey: bigint, userPubKey: PublicKey) => {
 
 const prepareWrap = async (userPrivKey: bigint, amount: string, encryptedBalance: bigint) => {
   // decrypt balance
-  const { input0: balance, input1: blinding } = await decryptSelfPacked(
+  const { input0: blinding, input1: balance } = await decryptSelfPacked(
     encryptedBalance,
     userPrivKey,
   )
@@ -391,7 +429,7 @@ const prepareWrap = async (userPrivKey: bigint, amount: string, encryptedBalance
   // generate new blinding and encrypted balance
   const newBalance = balance + BigInt(amount)
   const newBlinding = await generateBlinding()
-  const newEncryptedBalance = await encryptSelfPacked(newBalance, newBlinding, userPrivKey)
+  const newEncryptedBalance = await encryptSelfPacked(newBlinding, newBalance, userPrivKey)
 
   // generate proof
   const rawInputs = {
@@ -429,20 +467,20 @@ const prepareSend = async (
   const commitment = poseidon.hash([BigInt(sender), BigInt(recipient), BigInt(amount), nullifier])
 
   // decrypt balance
-  const { input0: balance, input1: blinding } = await decryptSelfPacked(
+  const { input0: blinding, input1: balance } = await decryptSelfPacked(
     encryptedBalance,
     senderPrivKey,
   )
 
   // encrypt data
   const encryptedDataSender = await encryptSelfPacked(
-    BigInt(amount),
     BigInt(nullifier),
+    BigInt(amount),
     senderPrivKey,
   )
   const encryptedDataRecipient = await encryptPacked(
-    BigInt(amount),
     BigInt(nullifier),
+    BigInt(amount),
     senderPrivKey,
     receiverPubKey,
     0n,
@@ -451,7 +489,7 @@ const prepareSend = async (
   // generate new blinding and encrypted balance
   const newBlinding = await generateBlinding()
   const newBalance = balance - BigInt(amount)
-  const newEncryptedBalance = await encryptSelfPacked(newBalance, newBlinding, senderPrivKey)
+  const newEncryptedBalance = await encryptSelfPacked(newBlinding, newBalance, senderPrivKey)
 
   // generate proof
   const rawInputs = {

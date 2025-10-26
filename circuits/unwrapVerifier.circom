@@ -23,15 +23,15 @@ template UnwrapVerifier() {
 
     // Verify encrypted balance
     component encryptBalance = ECDHPackedSelfEncrypt();
-    encryptBalance.input0 <== balance;
-    encryptBalance.input1 <== blinding;
+    encryptBalance.input0 <== blinding;
+    encryptBalance.input1 <== balance;
     encryptBalance.privateKey <== privateKey;
     encryptBalance.ciphertext === encryptedBalance;
 
     // Verify new encrypted balance
     component encryptNewBalance = ECDHPackedSelfEncrypt();
-    encryptNewBalance.input0 <== balance - amount;
-    encryptNewBalance.input1 <== newBlinding;
+    encryptNewBalance.input0 <== newBlinding;
+    encryptNewBalance.input1 <== balance - amount;
     encryptNewBalance.privateKey <== privateKey;
     encryptNewBalance.ciphertext === newEncryptedBalance;
 

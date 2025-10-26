@@ -61,7 +61,7 @@ template ECDHEncrypt() {
  * ECDH packed encryption
  *
  * Encryption (sender encrypts to recipient):
- * 1. Pack values: packed = input0 * 2^126 + input1 (input1 provides randomness)
+ * 1. Pack values: packed = input0 * 2^126 + input1 (input0 provides randomness)
  * 2. Compute shared secret: S = senderPrivKey * recipientPublicKey
  * 3. Derive keystream: k = Poseidon(S.x, S.y, nonce)
  * 4. Encrypt: ciphertext = packed + k (mod field)
@@ -134,7 +134,7 @@ template ECDHSelfEncrypt() {
  * ECDH packed self encryption
  *
  * Encryption (sender encrypts for own backup):
- * 1. Pack values: packed = input0 * 2^126 + input1 (input1 provides randomness)
+ * 1. Pack values: packed = input0 * 2^126 + input1 (input0 provides randomness)
  * 2. Derive symmetric key: k = Poseidon(privateKey)
  * 3. Encrypt: ciphertext = packed + k (mod field)
  */

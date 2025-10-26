@@ -47,7 +47,7 @@ abstract contract Private is ReentrancyGuard {
   ///////////////////////////
 
   /// encrypted account balances
-  /// Encrypt(balance, blinding, userPrivKey)
+  /// Encrypt(blinding, balance, userPrivKey)
   mapping(address => bytes32) public encryptedBalances;
   /// send commitments
   mapping(bytes32 => bool) public commitments;
@@ -210,8 +210,8 @@ abstract contract Private is ReentrancyGuard {
   /// @param recipient recipient address
   /// @param commitment send commitment
   /// @param useAdminFallback use admin fallback for sharing encrypted data (required if recipient unregistered)
-  /// @param encryptedDataSender ECDH self encryption of (amount, nullifier) for backup
-  /// @param encryptedDataRecipient ECDH encryption of (amount, nullifier) for secret sharing
+  /// @param encryptedDataSender ECDH self encryption of (nullifier, amount) for backup
+  /// @param encryptedDataRecipient ECDH encryption of (nullifier, amount) for secret sharing
   /// @param newEncryptedBalance new encrypted balance
   struct SendParams {
     address recipient;

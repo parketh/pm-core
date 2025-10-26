@@ -12,8 +12,8 @@ template RevealVerifier() {
 
     // Verify encrypted balance
     component encryptSender = ECDHPackedSelfEncrypt();
-    encryptSender.input0 <== balance;
-    encryptSender.input1 <== blinding;
+    encryptSender.input0 <== blinding;
+    encryptSender.input1 <== balance;
     encryptSender.privateKey <== privateKey;
     encryptSender.ciphertext === encryptedBalance;
 }

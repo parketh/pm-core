@@ -14,8 +14,8 @@ template RegisterVerifier() {
 
     // Verify encrypted balance
     component encryptSender = ECDHPackedSelfEncrypt();
-    encryptSender.input0 <== 0; // starting balance must be zero
-    encryptSender.input1 <== blinding;
+    encryptSender.input0 <== blinding;
+    encryptSender.input1 <== 0; // starting balance must be zero
     encryptSender.privateKey <== privateKey;
     encryptSender.ciphertext === encryptedBalance;
     
