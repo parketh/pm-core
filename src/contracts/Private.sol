@@ -20,7 +20,8 @@ import {
   UnregisteredUser,
   NoPendingCommitment,
   AmountZero,
-  InvalidPublicKey
+  MissingAdmin,
+  MissingPublicKey
 } from '../Errors.sol';
 
 abstract contract Private is ReentrancyGuard {
@@ -192,6 +193,15 @@ abstract contract Private is ReentrancyGuard {
     IRevealToVerifier _revealToVerifier,
     uint32 _withdrawFeeBps
   ) {
+    // validity checks
+    if (_admin == address(0)) {
+      revert MissingAdmin();
+    }
+    if (_adminPublicKey.x == bytes32(0) || _adminPublicKey.y == bytes32(0)) {
+      revert MissingPublicKey();
+    }
+
+    // state updates
     ADMIN = _admin;
     ADMIN_PUBLIC_KEY_X = _adminPublicKey.x;
     ADMIN_PUBLIC_KEY_Y = _adminPublicKey.y;
@@ -217,7 +227,7 @@ abstract contract Private is ReentrancyGuard {
 
     // check public key is valid
     if (params.publicKey.x == bytes32(0) || params.publicKey.y == bytes32(0)) {
-      revert InvalidPublicKey();
+      revert MissingPublicKey();
     }
 
     // verify proof

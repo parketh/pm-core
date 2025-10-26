@@ -2,7 +2,7 @@ import { Contract } from 'ethers'
 import { ethers } from 'hardhat'
 import { SignerWithAddress } from '@nomiclabs/hardhat-ethers/signers'
 import { expect } from './shared/expect'
-import { bigintToHex } from '../utils/types.utils'
+import { bigintToHex, padHex } from '../utils/types.utils'
 import {
   generateBlinding,
   generatePrivateKey,
@@ -138,6 +138,48 @@ describe('PrivateETH', function () {
     expect(contractWithdrawFeeBps).to.equal(WITHDRAW_FEE_BPS)
   })
 
+  it('constructor(): should revert for missing admin params', async () => {
+    const PrivateETH = await ethers.getContractFactory('PrivateETH')
+
+    await expect(
+      PrivateETH.deploy(
+        padHex('0x0', 40),
+        {
+          x: bigintToHex(adminPubKey.x),
+          y: bigintToHex(adminPubKey.y),
+        },
+        registerVerifier.address,
+        sendVerifier.address,
+        acceptVerifier.address,
+        cancelVerifier.address,
+        mintVerifier.address,
+        burnVerifier.address,
+        revealVerifier.address,
+        revealToVerifier.address,
+        WITHDRAW_FEE_BPS,
+      ),
+    ).to.be.revertedWith('MissingAdmin')
+
+    await expect(
+      PrivateETH.deploy(
+        admin.address,
+        {
+          x: padHex('0x0'),
+          y: padHex('0x0'),
+        },
+        registerVerifier.address,
+        sendVerifier.address,
+        acceptVerifier.address,
+        cancelVerifier.address,
+        mintVerifier.address,
+        burnVerifier.address,
+        revealVerifier.address,
+        revealToVerifier.address,
+        WITHDRAW_FEE_BPS,
+      ),
+    ).to.be.revertedWith('MissingPublicKey')
+  })
+
   it('register(): should register a user correctly', async () => {
     // generate blinding and encrypted balance
     const blinding = await generateBlinding()
@@ -208,7 +250,7 @@ describe('PrivateETH', function () {
     }
     await expect(
       privateETH.connect(alice).register(registerParams, proof.proof),
-    ).to.be.revertedWith('InvalidPublicKey')
+    ).to.be.revertedWith('MissingPublicKey')
   })
 
   it('register(): should revert if user already registered', async () => {
