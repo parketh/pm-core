@@ -106,7 +106,7 @@ template ECDHPackedEncrypt() {
  * ECDH self encryption
  *
  * Encryption (sender encrypts for own backup):
- * 1. Derive symmetric key: k = Poseidon(senderPrivKey)
+ * 1. Derive symmetric key: k = Poseidon(privateKey)
  * 2. Encrypt: ciphertext = plaintext + k (mod field)
  */
 
@@ -116,7 +116,7 @@ template ECDHSelfEncrypt() {
 
     // Private inputs
     signal input plaintext;
-    signal input senderPrivKey;
+    signal input privateKey;
 
     // Range check: ensure plaintext fits in babyjubjub field
     component rangeCheck = Num2Bits(253);
@@ -124,7 +124,7 @@ template ECDHSelfEncrypt() {
 
     // Derive deterministic encryption key
     component keyDerivation = Poseidon(1);
-    keyDerivation.inputs[0] <== senderPrivKey;
+    keyDerivation.inputs[0] <== privateKey;
 
     // Encrypt: ciphertext = plaintext + keystream (mod field)
     ciphertext <== plaintext + keyDerivation.out;
@@ -135,7 +135,7 @@ template ECDHSelfEncrypt() {
  *
  * Encryption (sender encrypts for own backup):
  * 1. Pack values: packed = input0 * 2^126 + input1 (input1 provides randomness)
- * 2. Derive symmetric key: k = Poseidon(senderPrivKey)
+ * 2. Derive symmetric key: k = Poseidon(privateKey)
  * 3. Encrypt: ciphertext = packed + k (mod field)
  */
 
@@ -144,7 +144,7 @@ template ECDHPackedSelfEncrypt() {
     signal input input0;
     signal input input1;
     // Private inputs
-    signal input senderPrivKey;
+    signal input privateKey;
     // Output
     signal output ciphertext;
 
@@ -158,7 +158,7 @@ template ECDHPackedSelfEncrypt() {
     // Pass to ECDHSelfEncrypt
     component encrypt = ECDHSelfEncrypt();
     encrypt.plaintext <== plaintext;
-    encrypt.senderPrivKey <== senderPrivKey;
+    encrypt.privateKey <== privateKey;
     ciphertext <== encrypt.ciphertext;
 }
 

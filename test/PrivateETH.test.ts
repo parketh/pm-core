@@ -3,7 +3,17 @@ import { ethers } from 'hardhat'
 import { SignerWithAddress } from '@nomiclabs/hardhat-ethers/signers'
 import { expect } from './shared/expect'
 import { bigintToHex } from '../utils/types.utils'
-import { generatePrivateKey, getPublicKey, PublicKey } from '../utils/keypair.utils'
+import {
+  generateBlinding,
+  generatePrivateKey,
+  getPublicKey,
+  PublicKey,
+  toSolidityInput as toSolidityInputKeypair,
+} from '../utils/keypair.utils'
+import { generateProof, toSolidityInput as toSolidityInputProof } from '../utils/proof.utils'
+import { poseidon } from '@iden3/js-crypto'
+import { encrypt, encryptSelf } from '../utils/ecdh.utils'
+import { utils } from 'ffjavascript'
 
 describe('PrivateETH', function () {
   const WITHDRAW_FEE_BPS = 30 // 0.3%
@@ -22,6 +32,10 @@ describe('PrivateETH', function () {
   let adminPubKey: PublicKey
   let alice: SignerWithAddress
   let bob: SignerWithAddress
+  let alicePrivKey: bigint
+  let alicePubKey: PublicKey
+  let bobPrivKey: bigint
+  let bobPubKey: PublicKey
 
   beforeEach(async () => {
     // deploy verifier contracts
@@ -58,6 +72,12 @@ describe('PrivateETH', function () {
 
     // get signers
     ;[admin, alice, bob] = await ethers.getSigners()
+
+    // generate user keypairs
+    alicePrivKey = await generatePrivateKey('alice')
+    alicePubKey = await getPublicKey(alicePrivKey)
+    bobPrivKey = await generatePrivateKey('bob')
+    bobPubKey = await getPublicKey(bobPrivKey)
 
     // deploy PrivateETH contract
     const PrivateETH = await ethers.getContractFactory('PrivateETH')
@@ -116,5 +136,166 @@ describe('PrivateETH', function () {
 
     const contractWithdrawFeeBps = await privateETH.withdrawFeeBps()
     expect(contractWithdrawFeeBps).to.equal(WITHDRAW_FEE_BPS)
+  })
+
+  it('register(): should register a user correctly', async () => {
+    // generate blinding and encrypted balance
+    const blinding = await generateBlinding()
+    const encryptedBalance = poseidon.hash([0n, blinding])
+    const encryptedBlinding = await encryptSelf(blinding, alicePrivKey)
+
+    // generate proof
+    const rawInputs = {
+      encryptedBalance,
+      encryptedBlinding,
+      publicKeyX: bigintToHex(alicePubKey.x),
+      publicKeyY: bigintToHex(alicePubKey.y),
+      blinding,
+      privateKey: bigintToHex(alicePrivKey),
+    }
+    const input = utils.stringifyBigInts(rawInputs)
+    const proofData = await generateProof('registerVerifier', input)
+    const proof = toSolidityInputProof(proofData)
+
+    // register user
+    const registerParams = {
+      publicKey: toSolidityInputKeypair(alicePubKey),
+      encryptedBalance: bigintToHex(encryptedBalance),
+      encryptedBlinding: bigintToHex(encryptedBlinding),
+    }
+    const tx = await privateETH.connect(alice).register(registerParams, proof.proof)
+    const receipt = await tx.wait()
+
+    // check state
+    const contractPublicKey = await privateETH.publicKeys(alice.address)
+    expect(contractPublicKey.x).to.equal(bigintToHex(alicePubKey.x))
+    expect(contractPublicKey.y).to.equal(bigintToHex(alicePubKey.y))
+    const contractEncryptedBalance = await privateETH.encryptedBalances(alice.address)
+    expect(contractEncryptedBalance).to.equal(bigintToHex(encryptedBalance))
+
+    // check event
+    const registerEvt = receipt.events[0]
+    expect(registerEvt.event).to.equal('Register')
+    expect(registerEvt.args.user).to.equal(alice.address)
+    expect(registerEvt.args.publicKey.x).to.equal(bigintToHex(alicePubKey.x))
+    expect(registerEvt.args.publicKey.y).to.equal(bigintToHex(alicePubKey.y))
+  })
+
+  it('register(): should revert if public key is empty', async () => {
+    // generate blinding and encrypted balance
+    const blinding = await generateBlinding()
+    const encryptedBalance = poseidon.hash([0n, blinding])
+    const encryptedBlinding = await encryptSelf(blinding, alicePrivKey)
+
+    // generate proof
+    const rawInputs = {
+      encryptedBalance,
+      encryptedBlinding,
+      publicKeyX: bigintToHex(alicePubKey.x),
+      publicKeyY: bigintToHex(alicePubKey.y),
+      blinding,
+      privateKey: bigintToHex(alicePrivKey),
+    }
+    const input = utils.stringifyBigInts(rawInputs)
+    const proofData = await generateProof('registerVerifier', input)
+    const proof = toSolidityInputProof(proofData)
+
+    // register user
+    const registerParams = {
+      publicKey: toSolidityInputKeypair({ x: BigInt(0), y: BigInt(0) }),
+      encryptedBalance: bigintToHex(encryptedBalance),
+      encryptedBlinding: bigintToHex(encryptedBlinding),
+    }
+    await expect(
+      privateETH.connect(alice).register(registerParams, proof.proof),
+    ).to.be.revertedWith('InvalidPublicKey')
+  })
+
+  it('register(): should revert if user already registered', async () => {
+    // generate blinding and encrypted balance
+    const blinding = await generateBlinding()
+    const encryptedBalance = poseidon.hash([0n, blinding])
+    const encryptedBlinding = await encryptSelf(blinding, alicePrivKey)
+
+    // generate proof
+    const rawInputs = {
+      encryptedBalance,
+      encryptedBlinding,
+      publicKeyX: bigintToHex(alicePubKey.x),
+      publicKeyY: bigintToHex(alicePubKey.y),
+      blinding,
+      privateKey: bigintToHex(alicePrivKey),
+    }
+    const input = utils.stringifyBigInts(rawInputs)
+    const proofData = await generateProof('registerVerifier', input)
+    const proof = toSolidityInputProof(proofData)
+
+    // register user
+    const registerParams = {
+      publicKey: toSolidityInputKeypair(alicePubKey),
+      encryptedBalance: bigintToHex(encryptedBalance),
+      encryptedBlinding: bigintToHex(encryptedBlinding),
+    }
+    await expect(privateETH.connect(alice).register(registerParams, proof.proof)).to.not.be.reverted
+
+    // register user again
+    await expect(
+      privateETH.connect(alice).register(registerParams, proof.proof),
+    ).to.be.revertedWith('AlreadyRegistered')
+  })
+
+  it('register(): should reject for invalid proof', async () => {
+    // generate blinding and encrypted balance
+    const blinding = await generateBlinding()
+    const encryptedBalance = poseidon.hash([0n, blinding])
+    const encryptedBlinding = await encryptSelf(blinding, alicePrivKey)
+
+    // generate proof
+    const rawInputs = {
+      encryptedBalance,
+      encryptedBlinding,
+      publicKeyX: bigintToHex(alicePubKey.x),
+      publicKeyY: bigintToHex(alicePubKey.y),
+      blinding,
+      privateKey: bigintToHex(alicePrivKey),
+    }
+    const input = utils.stringifyBigInts(rawInputs)
+    const proofData = await generateProof('registerVerifier', input)
+    const proof = toSolidityInputProof(proofData)
+
+    // register user
+    const registerParams = {
+      publicKey: toSolidityInputKeypair(alicePubKey),
+      encryptedBalance: bigintToHex(encryptedBalance),
+      encryptedBlinding: bigintToHex(encryptedBlinding),
+    }
+
+    // register with incorrect pubkey
+    await expect(
+      privateETH
+        .connect(alice)
+        .register({ ...registerParams, publicKey: toSolidityInputKeypair(bobPubKey) }, proof.proof),
+    ).to.be.revertedWith('InvalidProof')
+
+    // register with incorrect encrypted balance
+    await expect(
+      privateETH
+        .connect(alice)
+        .register({ ...registerParams, encryptedBalance: bigintToHex(1n) }, proof.proof),
+    ).to.be.revertedWith('InvalidProof')
+
+    // register with incorrect encrypted blinding
+    await expect(
+      privateETH
+        .connect(alice)
+        .register({ ...registerParams, encryptedBlinding: bigintToHex(1n) }, proof.proof),
+    ).to.be.revertedWith('InvalidProof')
+
+    // register with tampered proof
+    await expect(
+      privateETH
+        .connect(alice)
+        .register(registerParams, { ...proof.proof, pA: [bigintToHex(1n), bigintToHex(2n)] }),
+    ).to.be.revertedWith('InvalidProof')
   })
 })

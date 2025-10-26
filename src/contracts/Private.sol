@@ -19,7 +19,8 @@ import {
   AlreadyRegistered,
   UnregisteredUser,
   NoPendingCommitment,
-  AmountZero
+  AmountZero,
+  InvalidPublicKey
 } from '../Errors.sol';
 
 abstract contract Private is ReentrancyGuard {
@@ -214,13 +215,23 @@ abstract contract Private is ReentrancyGuard {
       revert AlreadyRegistered();
     }
 
+    // check public key is valid
+    if (params.publicKey.x == bytes32(0) || params.publicKey.y == bytes32(0)) {
+      revert InvalidPublicKey();
+    }
+
     // verify proof
     if (
       !REGISTER_VERIFIER.verifyProof(
         proof.pA,
         proof.pB,
         proof.pC,
-        [uint256(params.encryptedBalance)]
+        [
+          uint256(params.encryptedBalance),
+          uint256(params.encryptedBlinding),
+          uint256(params.publicKey.x),
+          uint256(params.publicKey.y)
+        ]
       )
     ) {
       revert InvalidProof();

@@ -1,5 +1,6 @@
 import { buildBabyjub } from 'circomlibjs'
 import { randomBytes, createHash } from 'crypto'
+import { bigintToHex } from './types.utils'
 
 export type PublicKey = {
   x: bigint
@@ -11,9 +12,12 @@ export interface Keypair {
   publicKey: PublicKey
 }
 
-export const generatePrivateKey = async (seed?: string): Promise<bigint> => {
-  const babyJub = await buildBabyjub()
+// TODO: consider if a different blinding generation method is needed
+export const generateBlinding = async (seed?: string): Promise<bigint> => {
+  return await generatePrivateKey(seed)
+}
 
+export const generatePrivateKey = async (seed?: string): Promise<bigint> => {
   // generate random private key (253 bits for Baby Jubjub field)
   let privateKey: bigint
   if (seed) {
@@ -40,5 +44,12 @@ export const getPublicKey = async (privateKey: bigint): Promise<PublicKey> => {
   return {
     x: babyJub.F.toObject(publicKeyPoint[0]),
     y: babyJub.F.toObject(publicKeyPoint[1]),
+  }
+}
+
+export const toSolidityInput = (publicKey: PublicKey) => {
+  return {
+    x: bigintToHex(publicKey.x),
+    y: bigintToHex(publicKey.y),
   }
 }

@@ -43,11 +43,20 @@ contract RegisterVerifier {
     uint256 constant deltay2 = 8495653923123431417604973247489272438418190587263600148770280649306958101930;
 
     
-    uint256 constant IC0x = 7536872913327502169715845253709951175287165807861483416709439079303145919395;
-    uint256 constant IC0y = 18951726511835866927846608523110256125725008910047074381383727269491148872486;
+    uint256 constant IC0x = 17482225444709252199333064458251444181563215415282724848515933084933530342506;
+    uint256 constant IC0y = 11276528260911387347806728675884370034289461808363299761844460875370065835843;
     
-    uint256 constant IC1x = 8595557376837442309660528739870963541066302734898213234252557582703016451309;
-    uint256 constant IC1y = 7762851712079734897490858550735124883122884319464145784435871358615152983445;
+    uint256 constant IC1x = 16696472308003366490177201713918001606468003846720108893724035276165907303932;
+    uint256 constant IC1y = 14137051746701631833895154096010966875860838987951464857698777035243107183743;
+    
+    uint256 constant IC2x = 2586156431188963535969442178862945709550524664293390573698357142278581334963;
+    uint256 constant IC2y = 6402895412236361354024046725398923144168270731252665395371813596259554006623;
+    
+    uint256 constant IC3x = 6022847345358457807867361333426060137793049612929682147667318194248366699863;
+    uint256 constant IC3y = 10743852107581957859797115968577210183829787894225020598797935059622614320330;
+    
+    uint256 constant IC4x = 18463154997417832352012327662867360648587934608173748448257571118807354104566;
+    uint256 constant IC4y = 18865824225513292315137924378558997420336939632647388939581548585241010736270;
     
  
     // Memory data
@@ -56,7 +65,7 @@ contract RegisterVerifier {
 
     uint16 constant pLastMem = 896;
 
-    function verifyProof(uint[2] calldata _pA, uint[2][2] calldata _pB, uint[2] calldata _pC, uint[1] calldata _pubSignals) public view returns (bool) {
+    function verifyProof(uint[2] calldata _pA, uint[2][2] calldata _pB, uint[2] calldata _pC, uint[4] calldata _pubSignals) public view returns (bool) {
         assembly {
             function checkField(v) {
                 if iszero(lt(v, r)) {
@@ -101,6 +110,12 @@ contract RegisterVerifier {
                 // Compute the linear combination vk_x
                 
                 g1_mulAccC(_pVk, IC1x, IC1y, calldataload(add(pubSignals, 0)))
+                
+                g1_mulAccC(_pVk, IC2x, IC2y, calldataload(add(pubSignals, 32)))
+                
+                g1_mulAccC(_pVk, IC3x, IC3y, calldataload(add(pubSignals, 64)))
+                
+                g1_mulAccC(_pVk, IC4x, IC4y, calldataload(add(pubSignals, 96)))
                 
 
                 // -A
@@ -156,6 +171,12 @@ contract RegisterVerifier {
             // Validate that all evaluations ∈ F
             
             checkField(calldataload(add(_pubSignals, 0)))
+            
+            checkField(calldataload(add(_pubSignals, 32)))
+            
+            checkField(calldataload(add(_pubSignals, 64)))
+            
+            checkField(calldataload(add(_pubSignals, 96)))
             
 
             // Validate all evaluations
