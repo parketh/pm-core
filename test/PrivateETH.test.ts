@@ -12,7 +12,6 @@ import {
 import { generateProof, toSolidityInput as toSolidityInputProof } from '../utils/proof.utils'
 import { poseidon } from '@iden3/js-crypto'
 import {
-  encryptSelf,
   encryptSelfPacked,
   encryptPacked,
   generateBlinding,
