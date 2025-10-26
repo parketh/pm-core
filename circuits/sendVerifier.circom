@@ -64,22 +64,16 @@ template SendVerifier() {
     encryptRecipient.ciphertext === ciphertextRecipient;
 
     // Verify ECDH packed encryption for sender backup (amount, nullifier)
-    component encryptSender = ECDHPackedEncrypt();
-    encryptSender.recipientPublicKeyX <== senderPublicKeyX;
-    encryptSender.recipientPublicKeyY <== senderPublicKeyY;
+    component encryptSender = ECDHPackedSelfEncrypt();
     encryptSender.input0 <== amount;
     encryptSender.input1 <== nullifier;
     encryptSender.senderPrivKey <== senderPrivKey;
-    encryptSender.nonce <== 1;
     encryptSender.ciphertext === ciphertextSender;
 
-    // Verify ECDH encryption for sender backup (newBlinding)
-    component encryptBlinding = ECDHEncrypt();
-    encryptBlinding.recipientPublicKeyX <== senderPublicKeyX;
-    encryptBlinding.recipientPublicKeyY <== senderPublicKeyY;
+    // Verify ECDH encryption for new blinding backup
+    component encryptBlinding = ECDHSelfEncrypt();
     encryptBlinding.plaintext <== newBlinding;
     encryptBlinding.senderPrivKey <== senderPrivKey;
-    encryptBlinding.nonce <== 2;
     encryptBlinding.ciphertext === newEncryptedBlinding;
 
     // Add hidden signals to make sure that tampering with inputs will invalidate the snark proof
