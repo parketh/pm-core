@@ -181,30 +181,10 @@ describe('PrivateETH', function () {
   })
 
   it('register(): should register a user correctly', async () => {
-    // generate blinding and encrypted balance
-    const blinding = await generateBlinding()
-    const encryptedBalance = poseidon.hash([0n, blinding])
-    const encryptedBlinding = await encryptSelf(blinding, alicePrivKey)
-
-    // generate proof
-    const rawInputs = {
-      encryptedBalance,
-      encryptedBlinding,
-      publicKeyX: bigintToHex(alicePubKey.x),
-      publicKeyY: bigintToHex(alicePubKey.y),
-      blinding,
-      privateKey: bigintToHex(alicePrivKey),
-    }
-    const input = utils.stringifyBigInts(rawInputs)
-    const proofData = await generateProof('registerVerifier', input)
-    const proof = toSolidityInputProof(proofData)
-
-    // register user
-    const registerParams = {
-      publicKey: toSolidityInputKeypair(alicePubKey),
-      encryptedBalance: bigintToHex(encryptedBalance),
-      encryptedBlinding: bigintToHex(encryptedBlinding),
-    }
+    const { encryptedBalance, proof, registerParams } = await registerUser(
+      alicePrivKey,
+      alicePubKey,
+    )
     const tx = await privateETH.connect(alice).register(registerParams, proof.proof)
     const receipt = await tx.wait()
 
@@ -224,60 +204,20 @@ describe('PrivateETH', function () {
   })
 
   it('register(): should revert if public key is empty', async () => {
-    // generate blinding and encrypted balance
-    const blinding = await generateBlinding()
-    const encryptedBalance = poseidon.hash([0n, blinding])
-    const encryptedBlinding = await encryptSelf(blinding, alicePrivKey)
-
-    // generate proof
-    const rawInputs = {
-      encryptedBalance,
-      encryptedBlinding,
-      publicKeyX: bigintToHex(alicePubKey.x),
-      publicKeyY: bigintToHex(alicePubKey.y),
-      blinding,
-      privateKey: bigintToHex(alicePrivKey),
-    }
-    const input = utils.stringifyBigInts(rawInputs)
-    const proofData = await generateProof('registerVerifier', input)
-    const proof = toSolidityInputProof(proofData)
-
-    // register user
-    const registerParams = {
-      publicKey: toSolidityInputKeypair({ x: BigInt(0), y: BigInt(0) }),
-      encryptedBalance: bigintToHex(encryptedBalance),
-      encryptedBlinding: bigintToHex(encryptedBlinding),
-    }
+    const { registerParams, proof } = await registerUser(alicePrivKey, alicePubKey)
     await expect(
-      privateETH.connect(alice).register(registerParams, proof.proof),
+      privateETH
+        .connect(alice)
+        .register(
+          { ...registerParams, publicKey: toSolidityInputKeypair({ x: 0n, y: 0n }) },
+          proof.proof,
+        ),
     ).to.be.revertedWith('MissingPublicKey')
   })
 
   it('register(): should revert if user already registered', async () => {
-    // generate blinding and encrypted balance
-    const blinding = await generateBlinding()
-    const encryptedBalance = poseidon.hash([0n, blinding])
-    const encryptedBlinding = await encryptSelf(blinding, alicePrivKey)
-
-    // generate proof
-    const rawInputs = {
-      encryptedBalance,
-      encryptedBlinding,
-      publicKeyX: bigintToHex(alicePubKey.x),
-      publicKeyY: bigintToHex(alicePubKey.y),
-      blinding,
-      privateKey: bigintToHex(alicePrivKey),
-    }
-    const input = utils.stringifyBigInts(rawInputs)
-    const proofData = await generateProof('registerVerifier', input)
-    const proof = toSolidityInputProof(proofData)
-
     // register user
-    const registerParams = {
-      publicKey: toSolidityInputKeypair(alicePubKey),
-      encryptedBalance: bigintToHex(encryptedBalance),
-      encryptedBlinding: bigintToHex(encryptedBlinding),
-    }
+    const { registerParams, proof } = await registerUser(alicePrivKey, alicePubKey)
     await expect(privateETH.connect(alice).register(registerParams, proof.proof)).to.not.be.reverted
 
     // register user again
@@ -287,30 +227,7 @@ describe('PrivateETH', function () {
   })
 
   it('register(): should reject for invalid proof', async () => {
-    // generate blinding and encrypted balance
-    const blinding = await generateBlinding()
-    const encryptedBalance = poseidon.hash([0n, blinding])
-    const encryptedBlinding = await encryptSelf(blinding, alicePrivKey)
-
-    // generate proof
-    const rawInputs = {
-      encryptedBalance,
-      encryptedBlinding,
-      publicKeyX: bigintToHex(alicePubKey.x),
-      publicKeyY: bigintToHex(alicePubKey.y),
-      blinding,
-      privateKey: bigintToHex(alicePrivKey),
-    }
-    const input = utils.stringifyBigInts(rawInputs)
-    const proofData = await generateProof('registerVerifier', input)
-    const proof = toSolidityInputProof(proofData)
-
-    // register user
-    const registerParams = {
-      publicKey: toSolidityInputKeypair(alicePubKey),
-      encryptedBalance: bigintToHex(encryptedBalance),
-      encryptedBlinding: bigintToHex(encryptedBlinding),
-    }
+    const { proof, registerParams } = await registerUser(alicePrivKey, alicePubKey)
 
     // register with incorrect pubkey
     await expect(
@@ -341,3 +258,34 @@ describe('PrivateETH', function () {
     ).to.be.revertedWith('InvalidProof')
   })
 })
+
+// Internal helpers
+
+const registerUser = async (userPrivKey: bigint, userPubKey: PublicKey) => {
+  // generate blinding and encrypted balance
+  const blinding = await generateBlinding()
+  const encryptedBalance = poseidon.hash([0n, blinding])
+  const encryptedBlinding = await encryptSelf(blinding, userPrivKey)
+
+  // generate proof
+  const rawInputs = {
+    encryptedBalance,
+    encryptedBlinding,
+    publicKeyX: bigintToHex(userPubKey.x),
+    publicKeyY: bigintToHex(userPubKey.y),
+    blinding,
+    privateKey: bigintToHex(userPrivKey),
+  }
+  const input = utils.stringifyBigInts(rawInputs)
+  const proofData = await generateProof('registerVerifier', input)
+  const proof = toSolidityInputProof(proofData)
+
+  // register user
+  const registerParams = {
+    publicKey: toSolidityInputKeypair(userPubKey),
+    encryptedBalance: bigintToHex(encryptedBalance),
+    encryptedBlinding: bigintToHex(encryptedBlinding),
+  }
+
+  return { blinding, encryptedBalance, encryptedBlinding, proof, registerParams }
+}
