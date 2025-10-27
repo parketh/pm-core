@@ -638,7 +638,7 @@ describe('PrivateETH', function () {
     expect(error).to.not.be.null
   })
 
-  it('send(): should revert for duplicate commitment', async () => {
+  it('send(): should revert for duplicate commitment or existing send request', async () => {
     // register alice
     const {
       encryptedBalance,
@@ -661,15 +661,15 @@ describe('PrivateETH', function () {
       newEncryptedBalance,
       proof: wrapProof,
       wrapParams,
-    } = await prepareWrap(alicePrivKey, ethers.utils.parseEther('1').toString(), encryptedBalance)
+    } = await prepareWrap(alicePrivKey, ethers.utils.parseEther('2').toString(), encryptedBalance)
     await expect(
       privateETH
         .connect(alice)
-        .wrap(wrapParams, wrapProof.proof, { value: ethers.utils.parseEther('1') }),
+        .wrap(wrapParams, wrapProof.proof, { value: ethers.utils.parseEther('2') }),
     ).to.not.be.reverted
 
     // send funds from alice to bob
-    const { proof, sendParams } = await prepareSend(
+    const { proof: sendProof, sendParams } = await prepareSend(
       alice.address,
       bob.address,
       newEncryptedBalance,
@@ -678,11 +678,25 @@ describe('PrivateETH', function () {
       bobPubKey,
       false,
     )
-    await expect(privateETH.connect(alice).send(sendParams, proof.proof)).to.not.be.reverted
+    await expect(privateETH.connect(alice).send(sendParams, sendProof.proof)).to.not.be.reverted
 
     // send again
-    await expect(privateETH.connect(alice).send(sendParams, proof.proof)).to.be.revertedWith(
+    await expect(privateETH.connect(alice).send(sendParams, sendProof.proof)).to.be.revertedWith(
       'DuplicateCommitment',
+    )
+
+    // build 2nd send request
+    const { proof: sendProof2, sendParams: sendParams2 } = await prepareSend(
+      alice.address,
+      bob.address,
+      newEncryptedBalance,
+      ethers.utils.parseEther('2').toString(),
+      alicePrivKey,
+      bobPubKey,
+      false,
+    )
+    await expect(privateETH.connect(alice).send(sendParams2, sendProof2.proof)).to.be.revertedWith(
+      'ExistingSendRequest',
     )
   })
 
