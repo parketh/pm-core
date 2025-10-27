@@ -48,7 +48,7 @@ abstract contract Private is ReentrancyGuard {
   ///////////////////////////
 
   /// encrypted account balances
-  /// Encrypt(blinding, balance, userPrivKey)
+  /// Encrypt(secret, balance, userPrivKey)
   mapping(address => bytes32) public encryptedBalances;
   /// send commitments
   mapping(bytes32 => bool) public commitments;
@@ -87,16 +87,21 @@ abstract contract Private is ReentrancyGuard {
     address indexed sender,
     address indexed recipient,
     bool useAdminFallback,
-    bytes32 encryptedDataSender,
-    bytes32 encryptedDataRecipient
+    bytes32 encryptedAmount,
+    bytes32 encryptedNullifier
   );
   event Accept(address indexed sender, address indexed recipient, bytes32 commitment);
   event Cancel(address indexed sender, address indexed recipient, bytes32 commitment);
   event Reveal(address indexed user, uint256 amount);
-  event RevealTo(address indexed user, address indexed viewer, bytes32 encryptedBalance);
+  event RevealTo(
+    address indexed user,
+    address indexed viewer,
+    bytes32 encryptedBalance,
+    bytes32 encryptedSecret
+  );
   event Wrap(address indexed user, uint256 amount);
   event Unwrap(address indexed user, address indexed recipient, uint256 amount, uint256 fee);
-  event EncryptedBalance(address indexed user, bytes32 newEncryptedBalance);
+  event EncryptedBalance(address indexed user, bytes32 encryptedBalance, bytes32 encryptedSecret);
 
   ///////////////////////////
   // MODIFIERS
@@ -168,9 +173,11 @@ abstract contract Private is ReentrancyGuard {
   /// @notice Register params
   /// @param publicKey public key
   /// @param encryptedBalance initial encrypted balance
+  /// @param encryptedSecret initial encrypted secret
   struct RegisterParams {
     PublicKey publicKey;
     bytes32 encryptedBalance;
+    bytes32 encryptedSecret;
   }
 
   /// @notice Register a user
@@ -193,7 +200,12 @@ abstract contract Private is ReentrancyGuard {
         proof.pA,
         proof.pB,
         proof.pC,
-        [uint256(params.encryptedBalance), uint256(params.publicKey.x), uint256(params.publicKey.y)]
+        [
+          uint256(params.encryptedBalance),
+          uint256(params.encryptedSecret),
+          uint256(params.publicKey.x),
+          uint256(params.publicKey.y)
+        ]
       )
     ) {
       revert InvalidProof();
@@ -204,23 +216,25 @@ abstract contract Private is ReentrancyGuard {
     encryptedBalances[msg.sender] = params.encryptedBalance;
 
     emit Register(msg.sender, params.publicKey);
-    emit EncryptedBalance(msg.sender, params.encryptedBalance);
+    emit EncryptedBalance(msg.sender, params.encryptedBalance, params.encryptedSecret);
   }
 
   /// @notice Send params
   /// @param recipient recipient address
   /// @param commitment send commitment
   /// @param useAdminFallback use admin fallback for sharing encrypted data (required if recipient unregistered)
-  /// @param encryptedDataSender ECDH self encryption of (nullifier, amount) for backup
-  /// @param encryptedDataRecipient ECDH encryption of (nullifier, amount) for secret sharing
+  /// @param encryptedAmount ECDH secret sharing encryption of amount
+  /// @param encryptedNullifier ECDH secret sharing encryption of nullifier
   /// @param newEncryptedBalance new encrypted balance
+  /// @param newEncryptedSecret new encrypted secret
   struct SendParams {
     address recipient;
     bytes32 commitment;
     bool useAdminFallback;
-    bytes32 encryptedDataSender;
-    bytes32 encryptedDataRecipient;
+    bytes32 encryptedAmount;
+    bytes32 encryptedNullifier;
     bytes32 newEncryptedBalance;
+    bytes32 newEncryptedSecret;
   }
 
   /// @notice Send funds to a recipient
@@ -274,11 +288,12 @@ abstract contract Private is ReentrancyGuard {
           // account ownership
           uint256(encryptedBalances[msg.sender]),
           uint256(params.newEncryptedBalance),
+          uint256(params.newEncryptedSecret),
           // ECDH encrypted data
           uint256(recipientPublicKey.x),
           uint256(recipientPublicKey.y),
-          uint256(params.encryptedDataRecipient),
-          uint256(params.encryptedDataSender)
+          uint256(params.encryptedAmount),
+          uint256(params.encryptedNullifier)
         ]
       )
     ) {
@@ -292,13 +307,13 @@ abstract contract Private is ReentrancyGuard {
 
     // emit events
     emit Send(msg.sender, params.recipient, params.commitment);
-    emit EncryptedBalance(msg.sender, params.newEncryptedBalance);
+    emit EncryptedBalance(msg.sender, params.newEncryptedBalance, params.newEncryptedSecret);
     emit ShareData(
       msg.sender,
       params.recipient,
       params.useAdminFallback,
-      params.encryptedDataSender,
-      params.encryptedDataRecipient
+      params.encryptedAmount,
+      params.encryptedNullifier
     );
   }
 
@@ -306,10 +321,12 @@ abstract contract Private is ReentrancyGuard {
   /// @param sender sender address
   /// @param nullifierHash nullifier hash
   /// @param newEncryptedBalance new encrypted balance
+  /// @param newEncryptedSecret new encrypted secret
   struct AcceptParams {
     address sender;
     bytes32 nullifierHash;
     bytes32 newEncryptedBalance;
+    bytes32 newEncryptedSecret;
   }
 
   /// @notice Accept a send request
@@ -344,7 +361,8 @@ abstract contract Private is ReentrancyGuard {
           uint256(params.nullifierHash),
           // account ownership
           uint256(encryptedBalances[msg.sender]),
-          uint256(params.newEncryptedBalance)
+          uint256(params.newEncryptedBalance),
+          uint256(params.newEncryptedSecret)
         ]
       )
     ) {
@@ -358,15 +376,17 @@ abstract contract Private is ReentrancyGuard {
 
     // emit events
     emit Accept(params.sender, msg.sender, pendingCommitment);
-    emit EncryptedBalance(msg.sender, params.newEncryptedBalance);
+    emit EncryptedBalance(msg.sender, params.newEncryptedBalance, params.newEncryptedSecret);
   }
 
   /// @notice Cancel params
   /// @param recipient recipient address
   /// @param newEncryptedBalance new encrypted balance
+  /// @param newEncryptedSecret new encrypted secret
   struct CancelParams {
     address recipient;
     bytes32 newEncryptedBalance;
+    bytes32 newEncryptedSecret;
   }
 
   /// @notice Cancel a pending send request
@@ -392,7 +412,8 @@ abstract contract Private is ReentrancyGuard {
           uint256(pendingCommitment),
           // account ownership
           uint256(encryptedBalances[msg.sender]),
-          uint256(params.newEncryptedBalance)
+          uint256(params.newEncryptedBalance),
+          uint256(params.newEncryptedSecret)
         ]
       )
     ) {
@@ -405,7 +426,7 @@ abstract contract Private is ReentrancyGuard {
 
     // emit events
     emit Cancel(msg.sender, params.recipient, pendingCommitment);
-    emit EncryptedBalance(msg.sender, params.newEncryptedBalance);
+    emit EncryptedBalance(msg.sender, params.newEncryptedBalance, params.newEncryptedSecret);
   }
 
   /// @notice Wrap params
@@ -414,6 +435,7 @@ abstract contract Private is ReentrancyGuard {
   struct WrapParams {
     uint256 amount;
     bytes32 newEncryptedBalance;
+    bytes32 newEncryptedSecret;
   }
 
   /// @notice Send tokens or ETH to contract wrap them to encrypted form
@@ -435,7 +457,12 @@ abstract contract Private is ReentrancyGuard {
         proof.pA,
         proof.pB,
         proof.pC,
-        [uint256(encryptedBalances[msg.sender]), params.amount, uint256(params.newEncryptedBalance)]
+        [
+          uint256(encryptedBalances[msg.sender]),
+          params.amount,
+          uint256(params.newEncryptedBalance),
+          uint256(params.newEncryptedSecret)
+        ]
       )
     ) {
       revert InvalidProof();
@@ -449,7 +476,7 @@ abstract contract Private is ReentrancyGuard {
 
     // emit events
     emit Wrap(msg.sender, params.amount);
-    emit EncryptedBalance(msg.sender, params.newEncryptedBalance);
+    emit EncryptedBalance(msg.sender, params.newEncryptedBalance, params.newEncryptedSecret);
   }
 
   /// @notice Implemented by child contract
@@ -459,10 +486,12 @@ abstract contract Private is ReentrancyGuard {
   /// @param amount amount to unwrap (unencrypted)
   /// @param recipient recipient address
   /// @param newEncryptedBalance new encrypted balance
+  /// @param newEncryptedSecret new encrypted secret
   struct UnwrapParams {
     uint256 amount;
     address recipient;
     bytes32 newEncryptedBalance;
+    bytes32 newEncryptedSecret;
   }
 
   /// @notice Unwrap funds from an account to receive unencrypted ETH or tokens
@@ -489,7 +518,12 @@ abstract contract Private is ReentrancyGuard {
         proof.pA,
         proof.pB,
         proof.pC,
-        [uint256(encryptedBalances[msg.sender]), params.amount, uint256(params.newEncryptedBalance)]
+        [
+          uint256(encryptedBalances[msg.sender]),
+          params.amount,
+          uint256(params.newEncryptedBalance),
+          uint256(params.newEncryptedSecret)
+        ]
       )
     ) {
       revert InvalidProof();
@@ -505,7 +539,7 @@ abstract contract Private is ReentrancyGuard {
 
     // emit events
     emit Unwrap(msg.sender, params.recipient, params.amount, fee);
-    emit EncryptedBalance(msg.sender, params.newEncryptedBalance);
+    emit EncryptedBalance(msg.sender, params.newEncryptedBalance, params.newEncryptedSecret);
   }
 
   /// @notice Implemented by child contract
@@ -532,15 +566,24 @@ abstract contract Private is ReentrancyGuard {
     emit Reveal(msg.sender, balance);
   }
 
-  /// @notice Reveal a balance to a specific viewer
+  /// @notice Reveal to params
   /// @param viewer viewer address
-  /// @param reencryptedBalance balance reencrypted using viewer's public key
+  /// @param reencryptedBalance balance reencrypted using new secret
+  /// @param reencryptedSecret secret reencrypted using viewer's public key
+  struct RevealToParams {
+    address viewer;
+    bytes32 reencryptedBalance;
+    bytes32 reencryptedSecret;
+  }
+
+  /// @notice Reveal a balance to a specific viewer
+  /// @param params reveal to params
   /// @param proof SNARK proof of account ownership + balance reencryption
-  function revealTo(address viewer, bytes32 reencryptedBalance, Proof calldata proof) external {
+  function revealTo(RevealToParams calldata params, Proof calldata proof) external {
     // check viewer is registered
-    PublicKey storage viewerPublicKey = publicKeys[viewer];
+    PublicKey storage viewerPublicKey = publicKeys[params.viewer];
     if (viewerPublicKey.x == bytes32(0) || viewerPublicKey.y == bytes32(0)) {
-      revert UnregisteredUser(viewer);
+      revert UnregisteredUser(params.viewer);
     }
 
     // verify proof
@@ -556,14 +599,15 @@ abstract contract Private is ReentrancyGuard {
           // balance reencryption
           uint256(viewerPublicKey.x),
           uint256(viewerPublicKey.y),
-          uint256(reencryptedBalance)
+          uint256(params.reencryptedBalance),
+          uint256(params.reencryptedSecret)
         ]
       )
     ) {
       revert InvalidProof();
     }
 
-    emit RevealTo(msg.sender, viewer, reencryptedBalance);
+    emit RevealTo(msg.sender, params.viewer, params.reencryptedBalance, params.reencryptedSecret);
   }
 
   /// @notice Set withdraw fee

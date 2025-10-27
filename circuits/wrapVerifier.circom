@@ -8,16 +8,17 @@ template WrapVerifier() {
     signal input encryptedBalance;
     signal input amount;
     signal input newEncryptedBalance;
+    signal input newEncryptedSecret;
     // Private
     signal input balance;
-    signal input blinding;
-    signal input newBlinding;
+    signal input secret;
+    signal input newSecret;
     signal input privateKey;
 
-    // Range check: balance + amount must not overflow (126 bits for packed encryption)
+    // Range check: balance + amount must not overflow
     signal newBalance;
     newBalance <== balance + amount;
-    component overflowCheck = Num2Bits(126);
+    component overflowCheck = Num2Bits(252);
     overflowCheck.in <== newBalance;
 
     // Check amount is not zero
@@ -26,18 +27,25 @@ template WrapVerifier() {
     amountNonZero.out === 0;
 
     // Verify encrypted balance
-    component encryptBalance = ECDHPackedSelfEncrypt();
-    encryptBalance.input0 <== blinding;
-    encryptBalance.input1 <== balance;
-    encryptBalance.privateKey <== privateKey;
+    component encryptBalance = ECDHSelfEncrypt();
+    encryptBalance.plaintext <== balance;
+    encryptBalance.key <== secret;
+    encryptBalance.nonce <== 0;
     encryptBalance.ciphertext === encryptedBalance;
 
     // Verify new encrypted balance
-    component encryptNewBalance = ECDHPackedSelfEncrypt();
-    encryptNewBalance.input0 <== newBlinding;
-    encryptNewBalance.input1 <== balance + amount;
-    encryptNewBalance.privateKey <== privateKey;
+    component encryptNewBalance = ECDHSelfEncrypt();
+    encryptNewBalance.plaintext <== balance + amount;
+    encryptNewBalance.key <== newSecret;
+    encryptNewBalance.nonce <== 0;
     encryptNewBalance.ciphertext === newEncryptedBalance;
+
+    // Verify new encrypted secret
+    component encryptNewSecret = ECDHSelfEncrypt();
+    encryptNewSecret.plaintext <== newSecret;
+    encryptNewSecret.key <== privateKey;
+    encryptNewSecret.nonce <== 1;
+    encryptNewSecret.ciphertext === newEncryptedSecret;
 
     // Add hidden signals to make sure that tampering with recipient or fee will invalidate the snark proof
     // Most likely it is not required, but it's better to stay on the safe side and it only takes 2 constraints
@@ -50,4 +58,4 @@ template WrapVerifier() {
     newEncryptedBalanceSquare <== newEncryptedBalance * newEncryptedBalance;
 }
 
-component main {public [encryptedBalance, amount, newEncryptedBalance]} = WrapVerifier();
+component main {public [encryptedBalance, amount, newEncryptedBalance, newEncryptedSecret]} = WrapVerifier();

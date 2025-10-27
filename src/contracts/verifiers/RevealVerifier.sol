@@ -43,11 +43,14 @@ contract RevealVerifier {
     uint256 constant deltay2 = 8495653923123431417604973247489272438418190587263600148770280649306958101930;
 
     
-    uint256 constant IC0x = 7512328417286342735349723523833391890747597163833486177395893619655291020368;
-    uint256 constant IC0y = 14506637216649740081177548591066686700576402869177721086263924146446745699192;
+    uint256 constant IC0x = 15708306751723201255720888171202005067092519020104742063389743994415796169939;
+    uint256 constant IC0y = 1789477147108143741890001266001759305228843616601078662331729887405261660274;
     
-    uint256 constant IC1x = 8993881250342272630299843291939189184560695486020734377224780730835349002377;
-    uint256 constant IC1y = 822408848450326934976035742884855462516428277400182257161502292988171678604;
+    uint256 constant IC1x = 12052640059089700105900425931124987000942560982671767631993849309003499522994;
+    uint256 constant IC1y = 16170719719555950176087742687695522329602478283304114837714109710875750209229;
+    
+    uint256 constant IC2x = 12283953149231914151668932918462403341061868359627486247733272251389415354063;
+    uint256 constant IC2y = 7451371773892699707129330237149135018812293071006986317972588282417767464709;
     
  
     // Memory data
@@ -56,7 +59,7 @@ contract RevealVerifier {
 
     uint16 constant pLastMem = 896;
 
-    function verifyProof(uint[2] calldata _pA, uint[2][2] calldata _pB, uint[2] calldata _pC, uint[1] calldata _pubSignals) public view returns (bool) {
+    function verifyProof(uint[2] calldata _pA, uint[2][2] calldata _pB, uint[2] calldata _pC, uint[2] calldata _pubSignals) public view returns (bool) {
         assembly {
             function checkField(v) {
                 if iszero(lt(v, r)) {
@@ -101,6 +104,8 @@ contract RevealVerifier {
                 // Compute the linear combination vk_x
                 
                 g1_mulAccC(_pVk, IC1x, IC1y, calldataload(add(pubSignals, 0)))
+                
+                g1_mulAccC(_pVk, IC2x, IC2y, calldataload(add(pubSignals, 32)))
                 
 
                 // -A
@@ -156,6 +161,8 @@ contract RevealVerifier {
             // Validate that all evaluations ∈ F
             
             checkField(calldataload(add(_pubSignals, 0)))
+            
+            checkField(calldataload(add(_pubSignals, 32)))
             
 
             // Validate all evaluations

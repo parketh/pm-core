@@ -6,7 +6,7 @@ interface IRegisterVerifier {
     uint256[2] calldata _pA,
     uint256[2][2] calldata _pB,
     uint256[2] calldata _pC,
-    uint256[3] calldata _pubSignals
+    uint256[4] calldata _pubSignals
   ) external view returns (bool);
 }
 
@@ -15,7 +15,7 @@ interface ISendVerifier {
     uint256[2] calldata _pA,
     uint256[2][2] calldata _pB,
     uint256[2] calldata _pC,
-    uint256[9] calldata _pubSignals
+    uint256[10] calldata _pubSignals
   ) external view returns (bool);
 }
 
@@ -24,7 +24,7 @@ interface IAcceptVerifier {
     uint256[2] calldata _pA,
     uint256[2][2] calldata _pB,
     uint256[2] calldata _pC,
-    uint256[6] calldata _pubSignals
+    uint256[7] calldata _pubSignals
   ) external view returns (bool);
 }
 
@@ -33,7 +33,7 @@ interface ICancelVerifier {
     uint256[2] calldata _pA,
     uint256[2][2] calldata _pB,
     uint256[2] calldata _pC,
-    uint256[5] calldata _pubSignals
+    uint256[6] calldata _pubSignals
   ) external view returns (bool);
 }
 
@@ -42,7 +42,7 @@ interface IWrapVerifier {
     uint256[2] calldata _pA,
     uint256[2][2] calldata _pB,
     uint256[2] calldata _pC,
-    uint256[3] calldata _pubSignals
+    uint256[4] calldata _pubSignals
   ) external view returns (bool);
 }
 
@@ -51,7 +51,7 @@ interface IUnwrapVerifier {
     uint256[2] calldata _pA,
     uint256[2][2] calldata _pB,
     uint256[2] calldata _pC,
-    uint256[3] calldata _pubSignals
+    uint256[4] calldata _pubSignals
   ) external view returns (bool);
 }
 
@@ -69,6 +69,6 @@ interface IRevealToVerifier {
     uint256[2] calldata _pA,
     uint256[2][2] calldata _pB,
     uint256[2] calldata _pC,
-    uint256[4] calldata _pubSignals
+    uint256[5] calldata _pubSignals
   ) external view returns (bool);
 }

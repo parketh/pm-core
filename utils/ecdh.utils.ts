@@ -6,12 +6,12 @@ import { createHash, randomBytes } from 'crypto'
 // BabyJubJub field size
 const FIELD_SIZE = 21888242871839275222246405745257275088548364400416034343698204186575808495617n
 
-export const generateBlinding = async (seed?: string): Promise<bigint> => {
-  return await randomBigInt(126n, seed)
+export const generateSecret = async (seed?: string): Promise<bigint> => {
+  return await randomBigInt(253n, seed)
 }
 
 export const generateNullifier = async (seed?: string): Promise<bigint> => {
-  return await randomBigInt(126n, seed)
+  return await randomBigInt(253n, seed)
 }
 
 // Encrypt plaintext using ECDH and Poseidon-derived keystream
@@ -57,39 +57,14 @@ export const decrypt = async (
   return plaintext
 }
 
-// Encrypt two packed values using ECDH and Poseidon-derived keystream
-export const encryptPacked = async (
-  input0: bigint,
-  input1: bigint,
-  senderPrivateKey: bigint,
-  recipientPublicKey: PublicKey,
+// Encrypt value for own backup
+export const encryptSelf = async (
+  plaintext: bigint,
+  key: bigint,
   nonce: bigint,
 ): Promise<bigint> => {
-  // Pack the two values
-  const packed = packValues(input0, input1)
-
-  // Encrypt the packed value
-  return await encrypt(packed, senderPrivateKey, recipientPublicKey, nonce)
-}
-
-// Decrypt ciphertext and unpack into two values
-export const decryptPacked = async (
-  ciphertext: bigint,
-  recipientPrivateKey: bigint,
-  senderPublicKey: PublicKey,
-  nonce: bigint,
-): Promise<{ input0: bigint; input1: bigint }> => {
-  // Decrypt the ciphertext
-  const packed = await decrypt(ciphertext, recipientPrivateKey, senderPublicKey, nonce)
-
-  // Unpack the decrypted value
-  return unpackValues(packed)
-}
-
-// Encrypt value for own backup
-export const encryptSelf = async (plaintext: bigint, privateKey: bigint): Promise<bigint> => {
   // Derive symmetric key
-  const symmetricKey = deriveKeystream([privateKey])
+  const symmetricKey = deriveKeystream([key, nonce])
 
   // Encrypt
   const ciphertext = (plaintext + symmetricKey) % FIELD_SIZE
@@ -98,39 +73,18 @@ export const encryptSelf = async (plaintext: bigint, privateKey: bigint): Promis
 }
 
 // Decrypt value for own backup
-export const decryptSelf = async (ciphertext: bigint, privateKey: bigint): Promise<bigint> => {
+export const decryptSelf = async (
+  ciphertext: bigint,
+  key: bigint,
+  nonce: bigint,
+): Promise<bigint> => {
   // Derive symmetric key
-  const symmetricKey = deriveKeystream([privateKey])
+  const symmetricKey = deriveKeystream([key, nonce])
 
   // Decrypt
   const plaintext = (ciphertext - symmetricKey + FIELD_SIZE) % FIELD_SIZE
 
   return plaintext
-}
-
-// Encrypt two packed values for own backup
-export const encryptSelfPacked = async (
-  input0: bigint,
-  input1: bigint,
-  privateKey: bigint,
-): Promise<bigint> => {
-  // Pack the two values
-  const packed = packValues(input0, input1)
-
-  // Encrypt the packed value
-  return await encryptSelf(packed, privateKey)
-}
-
-// Decrypt ciphertext and unpack into two values for own backup
-export const decryptSelfPacked = async (
-  ciphertext: bigint,
-  privateKey: bigint,
-): Promise<{ input0: bigint; input1: bigint }> => {
-  // Decrypt the ciphertext
-  const packed = await decryptSelf(ciphertext, privateKey)
-
-  // Unpack the decrypted value
-  return unpackValues(packed)
 }
 
 // Compute ECDH shared secret: S = privateKey * publicKey
@@ -160,29 +114,6 @@ const computeSharedSecret = async (
 // Derive keystream using Poseidon hash
 const deriveKeystream = (inputs: bigint[]): bigint => {
   return poseidon.hash(inputs)
-}
-
-// Pack two 126-bit values into one felt
-// packed = input0 * 2^126 + input1
-const packValues = (input0: bigint, input1: bigint): bigint => {
-  // range checks
-  if (input0 >= 1n << 126n) {
-    throw new Error('input0 exceeds 126 bits')
-  }
-  if (input1 >= 1n << 126n) {
-    throw new Error('input1 exceeds 126 bits')
-  }
-
-  return input0 * (1n << 126n) + input1
-}
-
-// Unpack a packed field element into two 126-bit values
-// input0 = packed / 2^126, input1 = packed % 2^126
-const unpackValues = (packed: bigint): { input0: bigint; input1: bigint } => {
-  const input0 = packed / (1n << 126n)
-  const input1 = packed % (1n << 126n)
-
-  return { input0, input1 }
 }
 
 export const randomBigInt = async (bits: bigint, seed?: string): Promise<bigint> => {

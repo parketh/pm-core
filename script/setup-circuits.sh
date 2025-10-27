@@ -7,7 +7,7 @@ set -e  # Exit on error
 
 echo "Setting up circuits with trusted setup..."
 
-PTAU_FILE="build/circuits/ppot_0080_13.ptau"
+PTAU_FILE="build/circuits/ppot_0080_14.ptau"
 
 # Check if ptau file exists
 if [ ! -f "$PTAU_FILE" ]; then

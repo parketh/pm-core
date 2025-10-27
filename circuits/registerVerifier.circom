@@ -6,18 +6,26 @@ include "../node_modules/circomlib/circuits/babyjub.circom";
 template RegisterVerifier() {
     // Public
     signal input encryptedBalance;
+    signal input encryptedSecret;
     signal input publicKeyX;
     signal input publicKeyY;
     // Private
-    signal input blinding;
+    signal input secret;
     signal input privateKey;
 
     // Verify encrypted balance
-    component encryptSender = ECDHPackedSelfEncrypt();
-    encryptSender.input0 <== blinding;
-    encryptSender.input1 <== 0; // starting balance must be zero
-    encryptSender.privateKey <== privateKey;
+    component encryptSender = ECDHSelfEncrypt();
+    encryptSender.plaintext <== 0; // starting balance must be zero
+    encryptSender.key <== secret;
+    encryptSender.nonce <== 0;
     encryptSender.ciphertext === encryptedBalance;
+
+    // Verify encrypted secret
+    component encryptSecret = ECDHSelfEncrypt();
+    encryptSecret.plaintext <== secret;
+    encryptSecret.key <== privateKey;
+    encryptSecret.nonce <== 1;
+    encryptSecret.ciphertext === encryptedSecret;
     
     // Verify public key
     component derivedPublicKey = BabyPbk();
@@ -26,4 +34,4 @@ template RegisterVerifier() {
     derivedPublicKey.Ay === publicKeyY;
 }
 
-component main {public [encryptedBalance, publicKeyX, publicKeyY]} = RegisterVerifier();
+component main {public [encryptedBalance, encryptedSecret, publicKeyX, publicKeyY]} = RegisterVerifier();

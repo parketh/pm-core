@@ -12,19 +12,19 @@ template AcceptVerifier() {
     signal input nullifierHash;
     signal input encryptedBalance;
     signal input newEncryptedBalance;
+    signal input newEncryptedSecret;
     // Private
     signal input amount;
     signal input nullifier;
     signal input balance;
-    signal input blinding;
-    signal input newBlinding;
+    signal input secret;
+    signal input newSecret;
     signal input userPrivKey;
 
     // Range check: balance + amount must not overflow 
-    // `amount` is max 126 bits in packed Babyjubjub felt
     signal newBalance;
     newBalance <== balance + amount;
-    component overflowCheck = Num2Bits(126);
+    component overflowCheck = Num2Bits(252);
     overflowCheck.in <== newBalance;
 
     // Verify commitment
@@ -41,18 +41,25 @@ template AcceptVerifier() {
     nullifierHashHasher.nullifierHash === nullifierHash;
 
     // Verify encrypted balance
-    component encryptSender = ECDHPackedSelfEncrypt();
-    encryptSender.input0 <== blinding;
-    encryptSender.input1 <== balance;
-    encryptSender.privateKey <== userPrivKey;
-    encryptSender.ciphertext === encryptedBalance;
+    component encryptBalance = ECDHSelfEncrypt();
+    encryptBalance.plaintext <== balance;
+    encryptBalance.key <== secret;
+    encryptBalance.nonce <== 0;
+    encryptBalance.ciphertext === encryptedBalance;
 
     // Verify new encrypted balance
-    component encryptSenderNew = ECDHPackedSelfEncrypt();
-    encryptSenderNew.input0 <== newBlinding;
-    encryptSenderNew.input1 <== newBalance;
-    encryptSenderNew.privateKey <== userPrivKey;
-    encryptSenderNew.ciphertext === newEncryptedBalance;
+    component encryptNewBalance = ECDHSelfEncrypt();
+    encryptNewBalance.plaintext <== newBalance;
+    encryptNewBalance.key <== newSecret;
+    encryptNewBalance.nonce <== 0;
+    encryptNewBalance.ciphertext === newEncryptedBalance;
+
+    // Verify new encrypted secret
+    component encryptNewSecret = ECDHSelfEncrypt();
+    encryptNewSecret.plaintext <== newSecret;
+    encryptNewSecret.key <== userPrivKey;
+    encryptNewSecret.nonce <== 1;
+    encryptNewSecret.ciphertext === newEncryptedSecret;
 
     // Add hidden signals to make sure that tampering with recipient or fee will invalidate the snark proof
     // Most likely it is not required, but it's better to stay on the safe side and it only takes 2 constraints
@@ -65,4 +72,4 @@ template AcceptVerifier() {
     newEncryptedBalanceSquare <== newEncryptedBalance * newEncryptedBalance;
 }
 
-component main {public [sender, recipient, commitment, nullifierHash, encryptedBalance, newEncryptedBalance]} = AcceptVerifier();
+component main {public [sender, recipient, commitment, nullifierHash, encryptedBalance, newEncryptedBalance, newEncryptedSecret]} = AcceptVerifier();

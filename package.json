@@ -5,7 +5,7 @@
     "lint:check": "forge lint --check",
     "lint": "forge lint",
     "setup:mkdir": "mkdir -p build/circuits",
-    "setup:download": "wget https://pse-trusted-setup-ppot.s3.eu-central-1.amazonaws.com/pot28_0080/ppot_0080_13.ptau -O build/circuits/ppot_0080_13.ptau",
+    "setup:download": "wget https://pse-trusted-setup-ppot.s3.eu-central-1.amazonaws.com/pot28_0080/ppot_0080_14.ptau -O build/circuits/ppot_0080_14.ptau",
     "setup": "npm run setup:mkdir && npm run setup:download",
     "info:circuit": "bash script/print-constraints.sh",
     "build:circuit:compile": "bash script/compile-circuits.sh",

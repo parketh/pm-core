@@ -8,29 +8,36 @@ template RevealToVerifier() {
     signal input viewerPublicKeyX;
     signal input viewerPublicKeyY;
     signal input reencryptedBalance; // balance reencrypted for viewer
+    signal input reencryptedSecret; // secret reencrypted for viewer
 
     // Private inputs
     signal input balance;
-    signal input blinding;
+    signal input secret;
     signal input privateKey;
 
     // Verify user balance
-    component encryptSender = ECDHPackedSelfEncrypt();
-    encryptSender.input0 <== blinding;
-    encryptSender.input1 <== balance;
-    encryptSender.privateKey <== privateKey;
+    component encryptSender = ECDHSelfEncrypt();
+    encryptSender.plaintext <== balance;
+    encryptSender.key <== secret;
+    encryptSender.nonce <== 0;
     encryptSender.ciphertext === encryptedBalance;
 
     // Verify reencryption for viewer using ECDH
-    component encryption = ECDHEncrypt();
-    encryption.recipientPublicKeyX <== viewerPublicKeyX;
-    encryption.recipientPublicKeyY <== viewerPublicKeyY;
-    encryption.plaintext <== balance;
-    encryption.senderPrivKey <== privateKey;
-    encryption.nonce <== 0;  // Nonce = 0 for balance encryption
+    // Encrypt(balance, secret)
+    component encryptBalance = ECDHSelfEncrypt();
+    encryptBalance.plaintext <== balance;
+    encryptBalance.key <== secret;
+    encryptBalance.nonce <== 1;
+    encryptBalance.ciphertext === reencryptedBalance;
 
-    // Verify the reencrypted balance matches the computed ciphertext
-    encryption.ciphertext === reencryptedBalance;
+    // Encrypt(secret, privateKey)
+    component encryptSecret = ECDHEncrypt();
+    encryptSecret.recipientPublicKeyX <== viewerPublicKeyX;
+    encryptSecret.recipientPublicKeyY <== viewerPublicKeyY;
+    encryptSecret.plaintext <== secret;
+    encryptSecret.senderPrivKey <== privateKey;
+    encryptSecret.nonce <== 1;
+    encryptSecret.ciphertext === reencryptedSecret;
 }
 
-component main {public [encryptedBalance, viewerPublicKeyX, viewerPublicKeyY, reencryptedBalance]} = RevealToVerifier();
+component main {public [encryptedBalance, viewerPublicKeyX, viewerPublicKeyY, reencryptedBalance, reencryptedSecret]} = RevealToVerifier();

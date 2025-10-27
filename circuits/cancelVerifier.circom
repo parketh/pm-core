@@ -11,19 +11,19 @@ template CancelVerifier() {
     signal input commitment;
     signal input encryptedBalance;
     signal input newEncryptedBalance;
+    signal input newEncryptedSecret;
     // Private
     signal input amount;
     signal input nullifier;
     signal input balance;
-    signal input blinding;
-    signal input newBlinding;
+    signal input secret;
+    signal input newSecret;
     signal input userPrivKey;
 
     // Range check: balance + amount must not overflow
-    // `amount` is max 126 bits in packed Babyjubjub felt
     signal newBalance;
     newBalance <== balance + amount;
-    component overflowCheck = Num2Bits(126);
+    component overflowCheck = Num2Bits(252);
     overflowCheck.in <== newBalance;
 
     // Verify commitment
@@ -35,18 +35,25 @@ template CancelVerifier() {
     commitmentHasher.commitment === commitment;
 
     // Verify encrypted balance
-    component encryptSender = ECDHPackedSelfEncrypt();
-    encryptSender.input0 <== blinding;
-    encryptSender.input1 <== balance;
-    encryptSender.privateKey <== userPrivKey;
+    component encryptSender = ECDHSelfEncrypt();
+    encryptSender.plaintext <== balance;
+    encryptSender.key <== secret;
+    encryptSender.nonce <== 0;
     encryptSender.ciphertext === encryptedBalance;
 
     // Verify new encrypted balance
-    component encryptSenderNew = ECDHPackedSelfEncrypt();
-    encryptSenderNew.input0 <== newBlinding;
-    encryptSenderNew.input1 <== newBalance;
-    encryptSenderNew.privateKey <== userPrivKey;
+    component encryptSenderNew = ECDHSelfEncrypt();
+    encryptSenderNew.plaintext <== newBalance;
+    encryptSenderNew.key <== newSecret;
+    encryptSenderNew.nonce <== 0;
     encryptSenderNew.ciphertext === newEncryptedBalance;
+
+    // Verify new encrypted secret
+    component encryptSenderNewSecret = ECDHSelfEncrypt();
+    encryptSenderNewSecret.plaintext <== newSecret;
+    encryptSenderNewSecret.key <== userPrivKey;
+    encryptSenderNewSecret.nonce <== 1;
+    encryptSenderNewSecret.ciphertext === newEncryptedSecret;
 
     // Add hidden signals to make sure that tampering with inputs will invalidate the snark proof
     // Squares are used to prevent optimizer from removing those constraints
@@ -58,4 +65,4 @@ template CancelVerifier() {
     newEncryptedBalanceSquare <== newEncryptedBalance * newEncryptedBalance;
 }
 
-component main {public [sender, recipient, commitment, encryptedBalance, newEncryptedBalance]} = CancelVerifier();
+component main {public [sender, recipient, commitment, encryptedBalance, newEncryptedBalance, newEncryptedSecret]} = CancelVerifier();

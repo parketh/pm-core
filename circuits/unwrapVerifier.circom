@@ -9,14 +9,15 @@ template UnwrapVerifier() {
     signal input encryptedBalance;
     signal input amount;
     signal input newEncryptedBalance;
+    signal input newEncryptedSecret;
     // Private
     signal input balance;
-    signal input blinding;
-    signal input newBlinding;
+    signal input secret;
+    signal input newSecret;
     signal input privateKey;
 
-    // Range check: amount <= balance (over 126 bits for packed encryption)
-    component amountCheck = LessEqThan(126);
+    // Range check: amount <= balance
+    component amountCheck = LessEqThan(252);
     amountCheck.in[0] <== amount;
     amountCheck.in[1] <== balance;
     amountCheck.out === 1;
@@ -27,18 +28,25 @@ template UnwrapVerifier() {
     amountNonZero.out === 0;
 
     // Verify encrypted balance
-    component encryptBalance = ECDHPackedSelfEncrypt();
-    encryptBalance.input0 <== blinding;
-    encryptBalance.input1 <== balance;
-    encryptBalance.privateKey <== privateKey;
+    component encryptBalance = ECDHSelfEncrypt();
+    encryptBalance.plaintext <== balance;
+    encryptBalance.key <== secret;
+    encryptBalance.nonce <== 0;
     encryptBalance.ciphertext === encryptedBalance;
 
     // Verify new encrypted balance
-    component encryptNewBalance = ECDHPackedSelfEncrypt();
-    encryptNewBalance.input0 <== newBlinding;
-    encryptNewBalance.input1 <== balance - amount;
-    encryptNewBalance.privateKey <== privateKey;
+    component encryptNewBalance = ECDHSelfEncrypt();
+    encryptNewBalance.plaintext <== newSecret;
+    encryptNewBalance.key <== newSecret;
+    encryptNewBalance.nonce <== 0;
     encryptNewBalance.ciphertext === newEncryptedBalance;
+
+    // Verify new encrypted secret
+    component encryptNewSecret = ECDHSelfEncrypt();
+    encryptNewSecret.plaintext <== newSecret;
+    encryptNewSecret.key <== privateKey;
+    encryptNewSecret.nonce <== 1;
+    encryptNewSecret.ciphertext === newEncryptedSecret;
 
     // Add hidden signals to make sure that tampering with recipient or fee will invalidate the snark proof
     // Most likely it is not required, but it's better to stay on the safe side and it only takes 2 constraints
@@ -51,4 +59,4 @@ template UnwrapVerifier() {
     newEncryptedBalanceSquare <== newEncryptedBalance * newEncryptedBalance;
 }
 
-component main {public [encryptedBalance, amount, newEncryptedBalance]} = UnwrapVerifier();
+component main {public [encryptedBalance, amount, newEncryptedBalance, newEncryptedSecret]} = UnwrapVerifier();

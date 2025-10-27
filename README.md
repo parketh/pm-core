@@ -35,7 +35,7 @@ npm install -g snarkjs
 
 We use prepared `.ptau` files from the [`privacy-ethereum/perpetualpowersoftau`](https://github.com/privacy-ethereum/perpetualpowersoftau) repo.
 
-The largest circuit `sendVerifier` circuit has 7.1k constraints. We use the `ppot_0080_13.ptau` which has 8.2k points and is 9mb in size.
+The largest circuit `sendVerifier` circuit has 9.7k constraints. We use the `ppot_0080_14.ptau` which has 16.4k points and is 18.1mb in size.
 
 To download the file, run:
 

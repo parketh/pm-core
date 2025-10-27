@@ -5,17 +5,25 @@ include "./shared/encrypt.circom";
 template RevealVerifier() {
     // Public
     signal input encryptedBalance;
+    signal input encryptedSecret;
     // Private
     signal input balance;
-    signal input blinding;
+    signal input secret;
     signal input privateKey;
 
     // Verify encrypted balance
-    component encryptSender = ECDHPackedSelfEncrypt();
-    encryptSender.input0 <== blinding;
-    encryptSender.input1 <== balance;
-    encryptSender.privateKey <== privateKey;
-    encryptSender.ciphertext === encryptedBalance;
+    component encryptBalance = ECDHSelfEncrypt();
+    encryptBalance.plaintext <== balance;
+    encryptBalance.key <== secret;
+    encryptBalance.nonce <== 0;
+    encryptBalance.ciphertext === encryptedBalance;
+
+    // Verify encrypted secret
+    component encryptSecret = ECDHSelfEncrypt();
+    encryptSecret.plaintext <== secret;
+    encryptSecret.key <== privateKey;
+    encryptSecret.nonce <== 1;
+    encryptSecret.ciphertext === encryptedSecret;
 }
 
-component main {public [encryptedBalance]} = RevealVerifier();
+component main {public [encryptedBalance, encryptedSecret]} = RevealVerifier();
