@@ -1152,6 +1152,83 @@ describe('PrivateETH', function () {
         .accept(acceptParams, { ...acceptProof.proof, pA: [bigintToHex(1n), bigintToHex(2n)] }),
     ).to.be.revertedWith('InvalidProof')
   })
+
+  it('cancel(): should cancel send request and emit events', async () => {
+    // register alice
+    const {
+      encryptedBalance: encryptedBalanceA,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // wrap ETH -> pETH
+    const {
+      newEncryptedBalance: encryptedBalanceA2,
+      proof: wrapProof,
+      wrapParams,
+    } = await prepareWrap(alicePrivKey, ethers.utils.parseEther('1').toString(), encryptedBalanceA)
+    await expect(
+      privateETH
+        .connect(alice)
+        .wrap(wrapParams, wrapProof.proof, { value: ethers.utils.parseEther('1') }),
+    ).to.not.be.reverted
+
+    // send funds from alice to bob
+    const {
+      proof: sendProof,
+      sendParams,
+      commitment,
+      newEncryptedBalance: encryptedBalanceA3,
+    } = await prepareSend(
+      alice.address,
+      bob.address,
+      encryptedBalanceA2,
+      ethers.utils.parseEther('1').toString(),
+      alicePrivKey,
+      adminPubKey,
+      true,
+    )
+    await expect(privateETH.connect(alice).send(sendParams, sendProof.proof)).to.not.be.reverted
+
+    // cancel send request
+    const {
+      proof: cancelProof,
+      cancelParams,
+      newEncryptedBalance: encryptedBalanceA4,
+    } = await prepareCancel(
+      alice.address,
+      bob.address,
+      commitment,
+      encryptedBalanceA3,
+      sendParams.encryptedDataSender,
+      alicePrivKey,
+    )
+    const tx = await privateETH.connect(alice).cancel(cancelParams, cancelProof.proof)
+    const receipt = await tx.wait()
+
+    console.log({
+      encryptedBalanceA: bigintToHex(encryptedBalanceA),
+      encryptedBalanceA2: bigintToHex(encryptedBalanceA2),
+      encryptedBalanceA3: bigintToHex(encryptedBalanceA3),
+      encryptedBalanceA4: bigintToHex(encryptedBalanceA4),
+    })
+
+    // TODO: check state
+
+    // check events
+    const cancelEvt = receipt.events[0]
+    expect(cancelEvt.event).to.equal('Cancel')
+    expect(cancelEvt.args.sender).to.equal(alice.address)
+    expect(cancelEvt.args.recipient).to.equal(bob.address)
+    expect(cancelEvt.args.commitment).to.equal(bigintToHex(commitment))
+
+    const encryptedBalanceEvt = receipt.events[1]
+    expect(encryptedBalanceEvt.event).to.equal('EncryptedBalance')
+    expect(encryptedBalanceEvt.args.user).to.equal(alice.address)
+    expect(encryptedBalanceEvt.args.newEncryptedBalance).to.equal(bigintToHex(encryptedBalanceA4))
+  })
 })
 
 ///////////////////////////
@@ -1229,7 +1306,7 @@ const prepareSend = async (
   encryptedBalance: bigint,
   amount: string,
   senderPrivKey: bigint,
-  receiverPubKey: PublicKey,
+  receiverOrAdminPubKey: PublicKey,
   useAdminFallback: boolean,
 ) => {
   // generate commitment
@@ -1252,7 +1329,7 @@ const prepareSend = async (
     BigInt(nullifier),
     BigInt(amount),
     senderPrivKey,
-    receiverPubKey,
+    receiverOrAdminPubKey,
     0n,
   )
 
@@ -1268,8 +1345,8 @@ const prepareSend = async (
     commitment,
     encryptedBalance,
     newEncryptedBalance,
-    receiverPublicKeyX: receiverPubKey.x,
-    receiverPublicKeyY: receiverPubKey.y,
+    receiverPublicKeyX: receiverOrAdminPubKey.x,
+    receiverPublicKeyY: receiverOrAdminPubKey.y,
     ciphertextRecipient: encryptedDataRecipient,
     ciphertextSender: encryptedDataSender,
     amount: BigInt(amount),
@@ -1363,5 +1440,61 @@ const prepareAccept = async (
     proof,
     acceptParams,
     nullifierHash,
+  }
+}
+
+const prepareCancel = async (
+  sender: string,
+  recipient: string,
+  commitment: bigint,
+  encryptedBalance: bigint,
+  encryptedDataSender: string,
+  senderPrivKey: bigint,
+) => {
+  // decrypt balance
+  const { input0: blinding, input1: balance } = await decryptSelfPacked(
+    encryptedBalance,
+    senderPrivKey,
+  )
+
+  // decrypt amount
+  const { input0: nullifier, input1: amount } = await decryptSelfPacked(
+    BigInt(encryptedDataSender),
+    senderPrivKey,
+  )
+
+  // generate new blinding and encrypted balance
+  const newBlinding = await generateBlinding()
+  const newBalance = balance + BigInt(amount)
+  const newEncryptedBalance = await encryptSelfPacked(newBlinding, newBalance, senderPrivKey)
+
+  // generate proof
+  const rawInputs = {
+    sender: BigInt(sender),
+    recipient: BigInt(recipient),
+    commitment,
+    encryptedBalance,
+    newEncryptedBalance: BigInt(newEncryptedBalance),
+    amount,
+    nullifier,
+    balance,
+    blinding,
+    newBlinding,
+    userPrivKey: senderPrivKey,
+  }
+  const input = utils.stringifyBigInts(rawInputs)
+  const proofData = await generateProof('cancelVerifier', input)
+  const proof = toSolidityInputProof(proofData)
+
+  // cancel send
+  const cancelParams = {
+    recipient,
+    newEncryptedBalance: bigintToHex(newEncryptedBalance),
+  }
+
+  return {
+    newEncryptedBalance,
+    proof,
+    cancelParams,
   }
 }
