@@ -325,6 +325,11 @@ abstract contract Private is ReentrancyGuard {
       revert NoPendingCommitment();
     }
 
+    // check user is registered
+    if (publicKeys[msg.sender].x == bytes32(0) || publicKeys[msg.sender].y == bytes32(0)) {
+      revert UnregisteredUser(msg.sender);
+    }
+
     // verify proof
     if (
       !ACCEPT_VERIFIER.verifyProof(
@@ -352,7 +357,7 @@ abstract contract Private is ReentrancyGuard {
     encryptedBalances[msg.sender] = params.newEncryptedBalance;
 
     // emit events
-    emit Accept(params.sender, msg.sender, params.nullifierHash);
+    emit Accept(params.sender, msg.sender, pendingCommitment);
     emit EncryptedBalance(msg.sender, params.newEncryptedBalance);
   }
 
