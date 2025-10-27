@@ -25,10 +25,15 @@ template SendVerifier() {
     signal input senderPrivKey;
 
     // Range check: amount <= balance (over 126 bits for packed encryption)
-    component amountCheck = LessEqThan(126);
-    amountCheck.in[0] <== amount;
-    amountCheck.in[1] <== balance;
-    amountCheck.out === 1;
+    component balanceCheck = LessEqThan(126);
+    balanceCheck.in[0] <== amount;
+    balanceCheck.in[1] <== balance;
+    balanceCheck.out === 1;
+
+    // Check amount is not zero
+    component amountNonZero = IsZero();
+    amountNonZero.in <== amount;
+    amountNonZero.out === 0;
 
     // Verify send commitment
     component commitmentHasher = CommitmentHasher();

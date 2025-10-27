@@ -45,3 +45,6 @@ error EthTransferred();
 
 /// @notice Not admin
 error NotAdmin();
+
+/// @notice Recipient is sender
+error RecipientIsSender();

@@ -21,6 +21,11 @@ template UnwrapVerifier() {
     amountCheck.in[1] <== balance;
     amountCheck.out === 1;
 
+    // Check amount is not zero
+    component amountNonZero = IsZero();
+    amountNonZero.in <== amount;
+    amountNonZero.out === 0;
+
     // Verify encrypted balance
     component encryptBalance = ECDHPackedSelfEncrypt();
     encryptBalance.input0 <== blinding;

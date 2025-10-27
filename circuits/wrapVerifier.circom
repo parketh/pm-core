@@ -20,6 +20,11 @@ template WrapVerifier() {
     component overflowCheck = Num2Bits(126);
     overflowCheck.in <== newBalance;
 
+    // Check amount is not zero
+    component amountNonZero = IsZero();
+    amountNonZero.in <== amount;
+    amountNonZero.out === 0;
+
     // Verify encrypted balance
     component encryptBalance = ECDHPackedSelfEncrypt();
     encryptBalance.input0 <== blinding;

@@ -22,7 +22,8 @@ import {
   AmountZero,
   MissingAdmin,
   MissingPublicKey,
-  NotAdmin
+  NotAdmin,
+  RecipientIsSender
 } from '../Errors.sol';
 
 abstract contract Private is ReentrancyGuard {
@@ -230,6 +231,11 @@ abstract contract Private is ReentrancyGuard {
     // prevent duplicate commitments
     if (commitments[params.commitment]) {
       revert DuplicateCommitment();
+    }
+
+    // prevent sending to self
+    if (msg.sender == params.recipient) {
+      revert RecipientIsSender();
     }
 
     // limit to one pending send request per recipient
