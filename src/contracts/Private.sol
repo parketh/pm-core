@@ -23,7 +23,9 @@ import {
   MissingAdmin,
   MissingPublicKey,
   NotAdmin,
-  RecipientIsSender
+  RecipientIsSender,
+  InvalidFee,
+  FeeUnchanged
 } from '../Errors.sol';
 
 abstract contract Private is ReentrancyGuard {
@@ -102,6 +104,7 @@ abstract contract Private is ReentrancyGuard {
   event Wrap(address indexed user, uint256 amount);
   event Unwrap(address indexed user, address indexed recipient, uint256 amount, uint256 fee);
   event EncryptedBalance(address indexed user, bytes32 encryptedBalance, bytes32 encryptedSecret);
+  event SetWithdrawFee(uint32 newWithdrawFeeBps);
 
   ///////////////////////////
   // MODIFIERS
@@ -615,6 +618,18 @@ abstract contract Private is ReentrancyGuard {
   /// @notice Set withdraw fee
   /// @param newWithdrawFeeBps new withdraw fee in basis points (10000 = 100%)
   function setWithdrawFee(uint32 newWithdrawFeeBps) external onlyAdmin {
+    // check fee is valid
+    if (newWithdrawFeeBps == withdrawFeeBps) {
+      revert FeeUnchanged();
+    }
+    if (newWithdrawFeeBps > 10000) {
+      revert InvalidFee();
+    }
+
+    // state updates
     withdrawFeeBps = newWithdrawFeeBps;
+
+    // emit events
+    emit SetWithdrawFee(newWithdrawFeeBps);
   }
 }

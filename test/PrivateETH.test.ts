@@ -1947,6 +1947,378 @@ describe('PrivateETH', function () {
         .unwrap(unwrapParams, { ...unwrapProof.proof, pA: [bigintToHex(1n), bigintToHex(2n)] }),
     ).to.be.revertedWith('InvalidProof')
   })
+
+  it('reveal(): should reveal balance via emitted event', async () => {
+    // register alice
+    const {
+      encryptedBalance: encryptedBalanceA,
+      encryptedSecret: encryptedSecretA,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // wrap ETH -> pETH
+    const {
+      newEncryptedBalance: encryptedBalanceA2,
+      newEncryptedSecret: encryptedSecretA2,
+      proof: wrapProof,
+      wrapParams,
+    } = await prepareWrap(
+      alicePrivKey,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceA,
+      encryptedSecretA,
+    )
+    await expect(
+      privateETH
+        .connect(alice)
+        .wrap(wrapParams, wrapProof.proof, { value: ethers.utils.parseEther('1') }),
+    ).to.not.be.reverted
+
+    // reveal balance
+    const { proof: revealProof, balance } = await prepareReveal(
+      alicePrivKey,
+      encryptedBalanceA2,
+      encryptedSecretA2,
+    )
+    const tx = await privateETH.connect(alice).reveal(balance, revealProof.proof)
+    const receipt = await tx.wait()
+
+    // check event
+    const revealEvt = receipt.events[0]
+    expect(revealEvt.event).to.equal('Reveal')
+    expect(revealEvt.args.user).to.equal(alice.address)
+    expect(revealEvt.args.amount).to.equal(ethers.utils.parseEther('1').toString())
+  })
+
+  it('reveal(): should reveal balance even if 0', async () => {
+    // register alice
+    const {
+      encryptedBalance,
+      encryptedSecret,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // reveal balance
+    const { proof: revealProof, balance } = await prepareReveal(
+      alicePrivKey,
+      encryptedBalance,
+      encryptedSecret,
+    )
+    const tx = await privateETH.connect(alice).reveal(balance, revealProof.proof)
+    const receipt = await tx.wait()
+
+    // check event
+    const revealEvt = receipt.events[0]
+    expect(revealEvt.event).to.equal('Reveal')
+    expect(revealEvt.args.user).to.equal(alice.address)
+    expect(revealEvt.args.amount).to.equal(ethers.utils.parseEther('0').toString())
+  })
+
+  it('reveal(): should revert if sender is unregistered', async () => {
+    const { encryptedBalance, encryptedSecret } = await prepareRegister(alicePrivKey, alicePubKey)
+
+    // try reveal balance
+    const { proof: revealProof, balance } = await prepareReveal(
+      alicePrivKey,
+      encryptedBalance,
+      encryptedSecret,
+    )
+    await expect(privateETH.connect(alice).reveal(balance, revealProof.proof)).to.be.revertedWith(
+      'UnregisteredUser',
+    )
+  })
+
+  it('reveal(): should revert if params or proof are invalid', async () => {
+    // register alice
+    const {
+      encryptedBalance,
+      encryptedSecret,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // wrap ETH -> pETH
+    const { proof: wrapProof, wrapParams } = await prepareWrap(
+      alicePrivKey,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalance,
+      encryptedSecret,
+    )
+    await expect(
+      privateETH
+        .connect(alice)
+        .wrap(wrapParams, wrapProof.proof, { value: ethers.utils.parseEther('1') }),
+    ).to.not.be.reverted
+
+    // reveal with incorrect balance
+    await expect(
+      privateETH.connect(alice).reveal(bigintToHex(1n), wrapProof.proof),
+    ).to.be.revertedWith('InvalidProof')
+
+    // reveal with incorrect proof
+    await expect(
+      privateETH.connect(alice).reveal(ethers.utils.parseEther('1').toString(), {
+        ...wrapProof.proof,
+        pA: [bigintToHex(1n), bigintToHex(2n)],
+      }),
+    ).to.be.revertedWith('InvalidProof')
+  })
+
+  it('revealTo(): should reveal balance via emitted event', async () => {
+    // register alice
+    const {
+      encryptedBalance: encryptedBalanceA,
+      encryptedSecret: encryptedSecretA,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // register bob
+    const { proof: registerProofB, registerParams: registerParamsB } = await prepareRegister(
+      bobPrivKey,
+      bobPubKey,
+    )
+    await expect(privateETH.connect(bob).register(registerParamsB, registerProofB.proof)).to.not.be
+      .reverted
+
+    // wrap ETH -> pETH
+    const {
+      newEncryptedBalance: encryptedBalanceA2,
+      newEncryptedSecret: encryptedSecretA2,
+      proof: wrapProof,
+      wrapParams,
+    } = await prepareWrap(
+      alicePrivKey,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceA,
+      encryptedSecretA,
+    )
+    await expect(
+      privateETH
+        .connect(alice)
+        .wrap(wrapParams, wrapProof.proof, { value: ethers.utils.parseEther('1') }),
+    ).to.not.be.reverted
+
+    // reveal balance to bob
+    const { proof, revealToParams, reencryptedSecret } = await prepareRevealTo(
+      alicePrivKey,
+      encryptedBalanceA2,
+      encryptedSecretA2,
+      bob.address,
+      bobPubKey,
+    )
+    const tx = await privateETH.connect(alice).revealTo(revealToParams, proof.proof)
+    const receipt = await tx.wait()
+
+    // check event
+    const revealToEvt = receipt.events[0]
+    expect(revealToEvt.event).to.equal('RevealTo')
+    expect(revealToEvt.args.user).to.equal(alice.address)
+    expect(revealToEvt.args.viewer).to.equal(bob.address)
+    expect(revealToEvt.args.encryptedBalance).to.equal(bigintToHex(encryptedBalanceA2))
+    expect(revealToEvt.args.encryptedSecret).to.equal(bigintToHex(reencryptedSecret))
+
+    // decrypt secret
+    const decryptedSecret = await decryptECDH(reencryptedSecret, bobPrivKey, alicePubKey)
+    const { input0: decryptedBalance } = await decryptSelfPacked(
+      encryptedBalanceA2,
+      decryptedSecret,
+    )
+    expect(decryptedBalance.toString()).to.equal(ethers.utils.parseEther('1').toString())
+  })
+
+  it('revealTo(): should reveal balance even if 0', async () => {
+    // register alice
+    const {
+      encryptedBalance,
+      encryptedSecret,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // register bob
+    const { proof: registerProofB, registerParams: registerParamsB } = await prepareRegister(
+      bobPrivKey,
+      bobPubKey,
+    )
+    await expect(privateETH.connect(bob).register(registerParamsB, registerProofB.proof)).to.not.be
+      .reverted
+
+    // reveal balance to bob
+    const { proof, revealToParams, reencryptedSecret } = await prepareRevealTo(
+      alicePrivKey,
+      encryptedBalance,
+      encryptedSecret,
+      bob.address,
+      bobPubKey,
+    )
+    const tx = await privateETH.connect(alice).revealTo(revealToParams, proof.proof)
+    const receipt = await tx.wait()
+
+    // check event
+    const revealToEvt = receipt.events[0]
+    expect(revealToEvt.event).to.equal('RevealTo')
+    expect(revealToEvt.args.user).to.equal(alice.address)
+    expect(revealToEvt.args.viewer).to.equal(bob.address)
+    expect(revealToEvt.args.encryptedBalance).to.equal(bigintToHex(encryptedBalance))
+    expect(revealToEvt.args.encryptedSecret).to.equal(bigintToHex(reencryptedSecret))
+
+    // decrypt secret
+    const decryptedSecret = await decryptECDH(reencryptedSecret, bobPrivKey, alicePubKey)
+    const { input0: decryptedBalance } = await decryptSelfPacked(encryptedBalance, decryptedSecret)
+    expect(decryptedBalance.toString()).to.equal(ethers.utils.parseEther('0').toString())
+  })
+
+  it('revealTo(): should revert if sender is unregistered', async () => {
+    const { encryptedBalance: encryptedBalanceA, encryptedSecret: encryptedSecretA } =
+      await prepareRegister(alicePrivKey, alicePubKey)
+
+    // register bob
+    const { proof: registerProofB, registerParams: registerParamsB } = await prepareRegister(
+      bobPrivKey,
+      bobPubKey,
+    )
+    await expect(privateETH.connect(bob).register(registerParamsB, registerProofB.proof)).to.not.be
+      .reverted
+
+    // reveal balance to bob
+    const { proof, revealToParams } = await prepareRevealTo(
+      alicePrivKey,
+      encryptedBalanceA,
+      encryptedSecretA,
+      bob.address,
+      bobPubKey,
+    )
+    await expect(
+      privateETH.connect(alice).revealTo(revealToParams, proof.proof),
+    ).to.be.revertedWith('UnregisteredUser')
+  })
+
+  it('revealTo(): should revert if viewer is unregistered', async () => {
+    // register alice
+    const {
+      encryptedBalance,
+      encryptedSecret,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // reveal balance to bob
+    const { proof, revealToParams, reencryptedSecret } = await prepareRevealTo(
+      alicePrivKey,
+      encryptedBalance,
+      encryptedSecret,
+      bob.address,
+      bobPubKey,
+    )
+    await expect(
+      privateETH.connect(alice).revealTo(revealToParams, proof.proof),
+    ).to.be.revertedWith('UnregisteredUser')
+  })
+
+  it('revealTo(): should revert if params or proof is invalid', async () => {
+    // register alice
+    const {
+      encryptedBalance,
+      encryptedSecret,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // register bob
+    const { proof: registerProofB, registerParams: registerParamsB } = await prepareRegister(
+      bobPrivKey,
+      bobPubKey,
+    )
+    await expect(privateETH.connect(bob).register(registerParamsB, registerProofB.proof)).to.not.be
+      .reverted
+
+    // prepare proof
+    const { proof, revealToParams } = await prepareRevealTo(
+      alicePrivKey,
+      encryptedBalance,
+      encryptedSecret,
+      bob.address,
+      bobPubKey,
+    )
+
+    // reveal with incorrect reencrypted secret
+    await expect(
+      privateETH
+        .connect(alice)
+        .revealTo({ ...revealToParams, reencryptedSecret: bigintToHex(1n) }, proof.proof),
+    ).to.be.revertedWith('InvalidProof')
+
+    // reveal with incorrect proof
+    await expect(
+      privateETH
+        .connect(alice)
+        .revealTo(revealToParams, { ...proof.proof, pA: [bigintToHex(1n), bigintToHex(2n)] }),
+    ).to.be.revertedWith('InvalidProof')
+  })
+
+  it('setWithdrawFee(): should set withdraw fee and emit event', async () => {
+    const newWithdrawFeeBps = 100
+    const tx = await privateETH.connect(admin).setWithdrawFee(newWithdrawFeeBps)
+    const receipt = await tx.wait()
+
+    // check state
+    const withdrawFeeBps = await privateETH.withdrawFeeBps()
+    expect(withdrawFeeBps).to.equal(newWithdrawFeeBps)
+
+    // check event
+    const setWithdrawFeeEvt = receipt.events[0]
+    expect(setWithdrawFeeEvt.event).to.equal('SetWithdrawFee')
+    expect(setWithdrawFeeEvt.args.newWithdrawFeeBps).to.equal(newWithdrawFeeBps)
+  })
+
+  it('setWithdrawFee(): should be able to set fee to 0', async () => {
+    const newWithdrawFeeBps = 0
+    const tx = await privateETH.connect(admin).setWithdrawFee(newWithdrawFeeBps)
+    const receipt = await tx.wait()
+
+    // check state
+    const withdrawFeeBps = await privateETH.withdrawFeeBps()
+    expect(withdrawFeeBps).to.equal(newWithdrawFeeBps)
+
+    // check event
+    const setWithdrawFeeEvt = receipt.events[0]
+    expect(setWithdrawFeeEvt.event).to.equal('SetWithdrawFee')
+    expect(setWithdrawFeeEvt.args.newWithdrawFeeBps).to.equal(newWithdrawFeeBps)
+  })
+
+  it('setWithdrawFee(): should revert if fee is unchanged', async () => {
+    await expect(privateETH.connect(admin).setWithdrawFee(WITHDRAW_FEE_BPS)).to.be.revertedWith(
+      'FeeUnchanged',
+    )
+  })
+
+  it('setWithdrawFee(): should revert if not admin', async () => {
+    await expect(privateETH.connect(alice).setWithdrawFee(100)).to.be.revertedWith('NotAdmin')
+  })
+
+  it('setWithdrawFee(): should revert if fee is greater than 100%', async () => {
+    const newWithdrawFeeBps = 10001
+    await expect(privateETH.connect(admin).setWithdrawFee(newWithdrawFeeBps)).to.be.revertedWith(
+      'InvalidFee',
+    )
+  })
 })
 
 ///////////////////////////
@@ -2117,7 +2489,14 @@ const prepareAccept = async (
 
   // decrypt amount and nullifier
   const nullifier = await decryptECDH(encryptedNullifier, receiverPrivKey, senderPubKey)
-  const { input0: amount } = await decryptSelfPacked(encryptedAmount, nullifier)
+  const { input0: amount, input1: nullifierUnpacked } = await decryptSelfPacked(
+    encryptedAmount,
+    nullifier,
+  )
+  assert(
+    nullifierUnpacked === nullifier,
+    `Nullifier mismatch: ${nullifierUnpacked} !== ${nullifier}`,
+  )
 
   // generate new secret and encrypted balance
   const newSecret = await generateSecret()
@@ -2172,11 +2551,22 @@ const prepareCancel = async (
 ) => {
   // decrypt balance
   const secret = await decryptSelf(encryptedSecret, senderPrivKey)
-  const { input0: balance } = await decryptSelfPacked(encryptedBalance, secret)
+  const { input0: balance, input1: secretUnpacked } = await decryptSelfPacked(
+    encryptedBalance,
+    secret,
+  )
+  assert(secretUnpacked === secret, `Secret mismatch: ${secretUnpacked} !== ${secret}`)
 
   // decrypt amount
   const nullifier = await decryptECDH(encryptedNullifier, senderPrivKey, receiverPubKey)
-  const { input0: amount } = await decryptSelfPacked(encryptedAmount, nullifier)
+  const { input0: amount, input1: nullifierUnpacked } = await decryptSelfPacked(
+    encryptedAmount,
+    nullifier,
+  )
+  assert(
+    nullifierUnpacked === nullifier,
+    `Nullifier mismatch: ${nullifierUnpacked} !== ${nullifier}`,
+  )
 
   // generate new secret and encrypted balance
   const newSecret = await generateSecret()
@@ -2227,7 +2617,11 @@ const prepareUnwrap = async (
 ) => {
   // decrypt balance
   const secret = await decryptSelf(encryptedSecret, userPrivKey)
-  const { input0: balance } = await decryptSelfPacked(encryptedBalance, secret)
+  const { input0: balance, input1: secretUnpacked } = await decryptSelfPacked(
+    encryptedBalance,
+    secret,
+  )
+  assert(secretUnpacked === secret, `Secret mismatch: ${secretUnpacked} !== ${secret}`)
 
   // generate new secret and encrypted balance
   const newSecret = await generateSecret()
@@ -2262,6 +2656,81 @@ const prepareUnwrap = async (
     newEncryptedSecret,
     proof,
     unwrapParams,
+  }
+}
+
+const prepareReveal = async (
+  userPrivKey: bigint,
+  encryptedBalance: bigint,
+  encryptedSecret: bigint,
+) => {
+  // decrypt balance
+  const secret = await decryptSelf(encryptedSecret, userPrivKey)
+  const { input0: balance, input1: secretUnpacked } = await decryptSelfPacked(
+    encryptedBalance,
+    secret,
+  )
+  assert(secretUnpacked === secret, `Secret mismatch: ${secretUnpacked} !== ${secret}`)
+
+  // generate proof
+  const rawInputs = {
+    encryptedBalance,
+    balance,
+    secret,
+    privateKey: userPrivKey,
+  }
+  const input = utils.stringifyBigInts(rawInputs)
+  const proofData = await generateProof('revealVerifier', input)
+  const proof = toSolidityInputProof(proofData)
+
+  return {
+    balance,
+    proof,
+  }
+}
+
+const prepareRevealTo = async (
+  userPrivKey: bigint,
+  encryptedBalance: bigint,
+  encryptedSecret: bigint,
+  receiver: string,
+  receiverPubKey: PublicKey,
+) => {
+  // decrypt balance
+  const secret = await decryptSelf(encryptedSecret, userPrivKey)
+  const { input0: balance, input1: secretUnpacked } = await decryptSelfPacked(
+    encryptedBalance,
+    secret,
+  )
+  assert(secretUnpacked === secret, `Secret mismatch: ${secretUnpacked} !== ${secret}`)
+
+  // reencrypt secret
+  const reencryptedSecret = await encryptECDH(secret, userPrivKey, receiverPubKey)
+
+  // generate proof
+  const rawInputs = {
+    encryptedBalance,
+    viewerPublicKeyX: receiverPubKey.x,
+    viewerPublicKeyY: receiverPubKey.y,
+    reencryptedSecret,
+    balance,
+    secret,
+    privateKey: userPrivKey,
+  }
+  const input = utils.stringifyBigInts(rawInputs)
+  const proofData = await generateProof('revealToVerifier', input)
+  const proof = toSolidityInputProof(proofData)
+
+  // reveal to params
+  const revealToParams = {
+    viewer: receiver,
+    reencryptedSecret: bigintToHex(reencryptedSecret),
+  }
+
+  return {
+    revealToParams,
+    proof,
+    reencryptedSecret,
   }
 }
 

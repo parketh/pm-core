@@ -6,9 +6,8 @@ include "./shared/verify.circom";
 template RevealVerifier() {
     // Public
     signal input encryptedBalance;
-    signal input encryptedSecret;
-    // Private
     signal input balance;
+    // Private
     signal input secret;
     signal input privateKey;
 
@@ -18,7 +17,6 @@ template RevealVerifier() {
     verifyBalance.secret <== secret;
     verifyBalance.privateKey <== privateKey;
     encryptedBalance === verifyBalance.encryptedBalance;
-    encryptedSecret === verifyBalance.encryptedSecret;
 }
 
-component main {public [encryptedBalance, encryptedSecret]} = RevealVerifier();
+component main {public [encryptedBalance, balance]} = RevealVerifier();
