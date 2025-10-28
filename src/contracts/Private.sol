@@ -48,7 +48,7 @@ abstract contract Private is ReentrancyGuard {
   ///////////////////////////
 
   /// encrypted account balances
-  /// Encrypt(secret, balance, userPrivKey)
+  /// Encrypt(balance||secret, secret)
   mapping(address => bytes32) public encryptedBalances;
   /// send commitments
   mapping(bytes32 => bool) public commitments;
@@ -497,11 +497,9 @@ abstract contract Private is ReentrancyGuard {
     UnwrapParams calldata params,
     Proof calldata proof
   ) external payable nonReentrant {
-    // check recipient is registered
-    if (
-      publicKeys[params.recipient].x == bytes32(0) || publicKeys[params.recipient].y == bytes32(0)
-    ) {
-      revert UnregisteredUser(params.recipient);
+    // check sender is registered
+    if (publicKeys[msg.sender].x == bytes32(0) || publicKeys[msg.sender].y == bytes32(0)) {
+      revert UnregisteredUser(msg.sender);
     }
 
     // check amount is non-zero
@@ -546,6 +544,11 @@ abstract contract Private is ReentrancyGuard {
   /// @param balance balance to reveal (unencrypted)
   /// @param proof SNARK proof of balance correctness
   function reveal(uint256 balance, Proof calldata proof) external {
+    // check sender is registered
+    if (publicKeys[msg.sender].x == bytes32(0) || publicKeys[msg.sender].y == bytes32(0)) {
+      revert UnregisteredUser(msg.sender);
+    }
+
     bytes32 encryptedBalance = encryptedBalances[msg.sender];
 
     // verify proof
@@ -575,6 +578,11 @@ abstract contract Private is ReentrancyGuard {
   /// @param params reveal to params
   /// @param proof SNARK proof of account ownership + balance reencryption
   function revealTo(RevealToParams calldata params, Proof calldata proof) external {
+    // check sender is registered
+    if (publicKeys[msg.sender].x == bytes32(0) || publicKeys[msg.sender].y == bytes32(0)) {
+      revert UnregisteredUser(msg.sender);
+    }
+
     // check viewer is registered
     PublicKey storage viewerPublicKey = publicKeys[params.viewer];
     if (viewerPublicKey.x == bytes32(0) || viewerPublicKey.y == bytes32(0)) {

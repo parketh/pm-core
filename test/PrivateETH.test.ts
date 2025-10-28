@@ -22,6 +22,7 @@ import {
   encryptSelfPacked,
 } from '../utils/ecdh.utils'
 import { utils } from 'ffjavascript'
+import assert from 'assert'
 
 describe('PrivateETH', function () {
   const WITHDRAW_FEE_BPS = 30 // 0.3%
@@ -1387,6 +1388,565 @@ describe('PrivateETH', function () {
     expect(encryptedBalanceEvt.args.user).to.equal(alice.address)
     expect(encryptedBalanceEvt.args.encryptedBalance).to.equal(bigintToHex(encryptedBalanceA4))
   })
+
+  it('cancel(): should revert if no pending commitment', async () => {
+    await expect(
+      privateETH.connect(alice).cancel(
+        {
+          recipient: bob.address,
+          newEncryptedBalance: bigintToHex(1n),
+          newEncryptedSecret: bigintToHex(1n),
+        },
+        mockProof,
+      ),
+    ).to.be.revertedWith('NoPendingCommitment')
+  })
+
+  it('cancel(): should revert for invalid proof or inputs', async () => {
+    // register alice
+    const {
+      encryptedBalance: encryptedBalanceA,
+      encryptedSecret: encryptedSecretA,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // register bob
+    const { proof: registerProofB, registerParams: registerParamsB } = await prepareRegister(
+      bobPrivKey,
+      bobPubKey,
+    )
+    await expect(privateETH.connect(bob).register(registerParamsB, registerProofB.proof)).to.not.be
+      .reverted
+
+    // wrap ETH -> pETH
+    const {
+      newEncryptedBalance: encryptedBalanceA2,
+      newEncryptedSecret: encryptedSecretA2,
+      proof: wrapProof,
+      wrapParams,
+    } = await prepareWrap(
+      alicePrivKey,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceA,
+      encryptedSecretA,
+    )
+    await expect(
+      privateETH
+        .connect(alice)
+        .wrap(wrapParams, wrapProof.proof, { value: ethers.utils.parseEther('1') }),
+    ).to.not.be.reverted
+
+    // send funds from alice to bob
+    const {
+      proof: sendProof,
+      sendParams,
+      commitment,
+      newEncryptedBalance: encryptedBalanceA3,
+      newEncryptedSecret: encryptedSecretA3,
+      encryptedAmount,
+      encryptedNullifier,
+    } = await prepareSend(
+      alice.address,
+      bob.address,
+      encryptedBalanceA2,
+      encryptedSecretA2,
+      ethers.utils.parseEther('1').toString(),
+      alicePrivKey,
+      bobPubKey,
+      false,
+    )
+    await expect(privateETH.connect(alice).send(sendParams, sendProof.proof)).to.not.be.reverted
+
+    // cancel send request
+    const {
+      proof: cancelProof,
+      cancelParams,
+      newEncryptedBalance: encryptedBalanceA4,
+      newEncryptedSecret: encryptedSecretA4,
+    } = await prepareCancel(
+      alice.address,
+      bob.address,
+      commitment,
+      encryptedBalanceA3,
+      encryptedSecretA3,
+      encryptedAmount,
+      encryptedNullifier,
+      alicePrivKey,
+      bobPubKey,
+    )
+
+    // cancel with wrong encrypted balance
+    await expect(
+      privateETH
+        .connect(alice)
+        .cancel({ ...cancelParams, newEncryptedBalance: bigintToHex(1n) }, cancelProof.proof),
+    ).to.be.revertedWith('InvalidProof')
+
+    // cancel with wrong encrypted secret
+    await expect(
+      privateETH
+        .connect(alice)
+        .cancel({ ...cancelParams, newEncryptedSecret: bigintToHex(1n) }, cancelProof.proof),
+    ).to.be.revertedWith('InvalidProof')
+
+    // cancel with wrong proof
+    await expect(
+      privateETH
+        .connect(alice)
+        .cancel(cancelParams, { ...cancelProof.proof, pA: [bigintToHex(1n), bigintToHex(2n)] }),
+    ).to.be.revertedWith('InvalidProof')
+  })
+
+  it('unwrap(): should unwrap funds and emit events', async () => {
+    // register alice
+    const {
+      encryptedBalance: encryptedBalanceA,
+      encryptedSecret: encryptedSecretA,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // register bob
+    const {
+      encryptedBalance: encryptedBalanceB,
+      encryptedSecret: encryptedSecretB,
+      proof: registerProofB,
+      registerParams: registerParamsB,
+    } = await prepareRegister(bobPrivKey, bobPubKey)
+    await expect(privateETH.connect(bob).register(registerParamsB, registerProofB.proof)).to.not.be
+      .reverted
+
+    // wrap ETH -> pETH
+    const {
+      newEncryptedBalance: encryptedBalanceA2,
+      newEncryptedSecret: encryptedSecretA2,
+      proof: wrapProof,
+      wrapParams,
+    } = await prepareWrap(
+      alicePrivKey,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceA,
+      encryptedSecretA,
+    )
+    await expect(
+      privateETH
+        .connect(alice)
+        .wrap(wrapParams, wrapProof.proof, { value: ethers.utils.parseEther('1') }),
+    ).to.not.be.reverted
+
+    // send funds from alice to bob
+    const {
+      proof: sendProof,
+      sendParams,
+      commitment,
+      encryptedAmount,
+      encryptedNullifier,
+    } = await prepareSend(
+      alice.address,
+      bob.address,
+      encryptedBalanceA2,
+      encryptedSecretA2,
+      ethers.utils.parseEther('1').toString(),
+      alicePrivKey,
+      bobPubKey,
+      false,
+    )
+    await expect(privateETH.connect(alice).send(sendParams, sendProof.proof)).to.not.be.reverted
+
+    // accept send request
+    const {
+      proof: acceptProof,
+      acceptParams,
+      newEncryptedBalance: encryptedBalanceB2,
+      newEncryptedSecret: encryptedSecretB2,
+    } = await prepareAccept(
+      alice.address,
+      bob.address,
+      commitment,
+      encryptedBalanceB,
+      encryptedSecretB,
+      encryptedAmount,
+      encryptedNullifier,
+      alicePubKey,
+      bobPrivKey,
+    )
+    await expect(privateETH.connect(bob).accept(acceptParams, acceptProof.proof)).to.not.be.reverted
+
+    // cache state
+    const bobBalanceBefore = await ethers.provider.getBalance(bob.address)
+    const contractBalanceBefore = await ethers.provider.getBalance(privateETH.address)
+    const adminBalanceBefore = await ethers.provider.getBalance(admin.address)
+
+    // unwrap funds
+    const {
+      proof: unwrapProof,
+      unwrapParams,
+      newEncryptedBalance: encryptedBalanceB3,
+      newEncryptedSecret: encryptedSecretB3,
+    } = await prepareUnwrap(
+      bobPrivKey,
+      bob.address,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceB2,
+      encryptedSecretB2,
+    )
+    const tx = await privateETH.connect(bob).unwrap(unwrapParams, unwrapProof.proof)
+    const receipt = await tx.wait()
+
+    // check state
+    expect(await privateETH.encryptedBalances(bob.address)).to.equal(
+      bigintToHex(encryptedBalanceB3),
+    )
+    const secret = await decryptSelf(BigInt(encryptedSecretB3), bobPrivKey)
+    const { input0: balance } = await decryptSelfPacked(BigInt(encryptedBalanceB3), secret)
+    expect(balance.toString()).to.equal('0')
+
+    // check balances
+    const gasFee = receipt.gasUsed.mul(receipt.effectiveGasPrice)
+    const bobBalanceAfter = await ethers.provider.getBalance(bob.address)
+    const contractBalanceAfter = await ethers.provider.getBalance(privateETH.address)
+    expect(bobBalanceAfter).to.equal(
+      bobBalanceBefore.add(ethers.utils.parseEther('0.997')).sub(gasFee),
+    )
+    expect(contractBalanceAfter).to.equal(contractBalanceBefore.sub(ethers.utils.parseEther('1')))
+    const adminBalanceAfter = await ethers.provider.getBalance(admin.address)
+    expect(adminBalanceAfter).to.equal(adminBalanceBefore.add(ethers.utils.parseEther('0.003')))
+
+    // check events
+    const unwrapEvt = receipt.events[0]
+    expect(unwrapEvt.event).to.equal('Unwrap')
+    expect(unwrapEvt.args.user).to.equal(bob.address)
+    expect(unwrapEvt.args.recipient).to.equal(bob.address)
+    expect(unwrapEvt.args.amount).to.equal(ethers.utils.parseEther('1').toString())
+    expect(unwrapEvt.args.fee).to.equal(ethers.utils.parseEther('0.003').toString())
+  })
+
+  it('unwrap(): should unwrap to unregistered recipient', async () => {
+    // register alice
+    const {
+      encryptedBalance: encryptedBalanceA,
+      encryptedSecret: encryptedSecretA,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // wrap ETH -> pETH
+    const {
+      newEncryptedBalance: encryptedBalanceA2,
+      newEncryptedSecret: encryptedSecretA2,
+      proof: wrapProof,
+      wrapParams,
+    } = await prepareWrap(
+      alicePrivKey,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceA,
+      encryptedSecretA,
+    )
+    await expect(
+      privateETH
+        .connect(alice)
+        .wrap(wrapParams, wrapProof.proof, { value: ethers.utils.parseEther('1') }),
+    ).to.not.be.reverted
+
+    // cache state
+    const aliceBalanceBefore = await ethers.provider.getBalance(alice.address)
+    const contractBalanceBefore = await ethers.provider.getBalance(privateETH.address)
+    const adminBalanceBefore = await ethers.provider.getBalance(admin.address)
+    const bobBalanceBefore = await ethers.provider.getBalance(bob.address)
+
+    // unwrap to bob
+    const { proof: unwrapProof, unwrapParams } = await prepareUnwrap(
+      alicePrivKey,
+      bob.address,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceA2,
+      encryptedSecretA2,
+    )
+    const tx = await privateETH.connect(alice).unwrap(unwrapParams, unwrapProof.proof)
+    const receipt = await tx.wait()
+
+    // check balances
+    const aliceBalanceAfter = await ethers.provider.getBalance(alice.address)
+    const contractBalanceAfter = await ethers.provider.getBalance(privateETH.address)
+    const bobBalanceAfter = await ethers.provider.getBalance(bob.address)
+    const adminBalanceAfter = await ethers.provider.getBalance(admin.address)
+    const gasFee = receipt.gasUsed.mul(receipt.effectiveGasPrice)
+    expect(aliceBalanceAfter).to.equal(aliceBalanceBefore.sub(gasFee))
+    expect(contractBalanceAfter).to.equal(contractBalanceBefore.sub(ethers.utils.parseEther('1')))
+    expect(bobBalanceAfter).to.equal(bobBalanceBefore.add(ethers.utils.parseEther('0.997')))
+    expect(adminBalanceAfter).to.equal(adminBalanceBefore.add(ethers.utils.parseEther('0.003')))
+  })
+
+  it('unwrap(): should work if fee is zero', async () => {
+    // set withdraw fee to 0
+    await expect(privateETH.connect(admin).setWithdrawFee(0)).to.not.be.reverted
+
+    // register alice
+    const {
+      encryptedBalance: encryptedBalanceA,
+      encryptedSecret: encryptedSecretA,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // wrap ETH -> pETH
+    const {
+      newEncryptedBalance: encryptedBalanceA2,
+      newEncryptedSecret: encryptedSecretA2,
+      proof: wrapProof,
+      wrapParams,
+    } = await prepareWrap(
+      alicePrivKey,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceA,
+      encryptedSecretA,
+    )
+    await expect(
+      privateETH
+        .connect(alice)
+        .wrap(wrapParams, wrapProof.proof, { value: ethers.utils.parseEther('1') }),
+    ).to.not.be.reverted
+
+    // cache state
+    const aliceBalanceBefore = await ethers.provider.getBalance(alice.address)
+    const contractBalanceBefore = await ethers.provider.getBalance(privateETH.address)
+    const bobBalanceBefore = await ethers.provider.getBalance(bob.address)
+
+    // unwrap to bob
+    const { proof: unwrapProof, unwrapParams } = await prepareUnwrap(
+      alicePrivKey,
+      bob.address,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceA2,
+      encryptedSecretA2,
+    )
+    const tx = await privateETH.connect(alice).unwrap(unwrapParams, unwrapProof.proof)
+    const receipt = await tx.wait()
+
+    // check balances
+    const aliceBalanceAfter = await ethers.provider.getBalance(alice.address)
+    const contractBalanceAfter = await ethers.provider.getBalance(privateETH.address)
+    const bobBalanceAfter = await ethers.provider.getBalance(bob.address)
+    const gasFee = receipt.gasUsed.mul(receipt.effectiveGasPrice)
+    expect(aliceBalanceAfter).to.equal(aliceBalanceBefore.sub(gasFee))
+    expect(contractBalanceAfter).to.equal(contractBalanceBefore.sub(ethers.utils.parseEther('1')))
+    expect(bobBalanceAfter).to.equal(bobBalanceBefore.add(ethers.utils.parseEther('1')))
+  })
+
+  it('unwrap(): should revert if amount is zero', async () => {
+    // register alice
+    const {
+      encryptedBalance: encryptedBalanceA,
+      encryptedSecret: encryptedSecretA,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // wrap ETH -> pETH
+    const {
+      newEncryptedBalance: encryptedBalanceA2,
+      newEncryptedSecret: encryptedSecretA2,
+      proof: wrapProof,
+      wrapParams,
+    } = await prepareWrap(
+      alicePrivKey,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceA,
+      encryptedSecretA,
+    )
+    await expect(
+      privateETH
+        .connect(alice)
+        .wrap(wrapParams, wrapProof.proof, { value: ethers.utils.parseEther('1') }),
+    ).to.not.be.reverted
+
+    // prepare proof fails
+    const originalConsoleError = console.error
+    console.error = () => {}
+    let error: Error | null = null
+    try {
+      await prepareUnwrap(
+        alicePrivKey,
+        bob.address,
+        ethers.utils.parseEther('0').toString(),
+        encryptedBalanceA2,
+        encryptedSecretA2,
+      )
+    } catch (err) {
+      error = err as Error
+    } finally {
+      console.error = originalConsoleError // restore console error
+    }
+    expect(error).to.not.be.null
+
+    // on-chain call fails
+    const { proof: unwrapProof, unwrapParams } = await prepareUnwrap(
+      alicePrivKey,
+      bob.address,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceA2,
+      encryptedSecretA2,
+    )
+    await expect(
+      privateETH
+        .connect(alice)
+        .unwrap(
+          { ...unwrapParams, amount: ethers.utils.parseEther('0').toString() },
+          unwrapProof.proof,
+        ),
+    ).to.be.revertedWith('AmountZero')
+  })
+
+  it('unwrap(): should revert if sender is unregistered', async () => {
+    await expect(
+      privateETH.connect(alice).unwrap(
+        {
+          amount: ethers.utils.parseEther('1').toString(),
+          recipient: alice.address,
+          newEncryptedBalance: bigintToHex(1n),
+          newEncryptedSecret: bigintToHex(2n),
+        },
+        mockProof,
+      ),
+    ).to.be.revertedWith('UnregisteredUser')
+  })
+
+  it('unwrap(): should revert if amount is greater than balance', async () => {
+    // register alice
+    const {
+      encryptedBalance: encryptedBalanceA,
+      encryptedSecret: encryptedSecretA,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // wrap ETH -> pETH
+    const {
+      newEncryptedBalance: encryptedBalanceA2,
+      newEncryptedSecret: encryptedSecretA2,
+      proof: wrapProof,
+      wrapParams,
+    } = await prepareWrap(
+      alicePrivKey,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceA,
+      encryptedSecretA,
+    )
+    await expect(
+      privateETH
+        .connect(alice)
+        .wrap(wrapParams, wrapProof.proof, { value: ethers.utils.parseEther('1') }),
+    ).to.not.be.reverted
+
+    // generate proof should fail
+    const originalConsoleError = console.error
+    console.error = () => {}
+    let error: Error | null = null
+    try {
+      await prepareUnwrap(
+        alicePrivKey,
+        alice.address,
+        ethers.utils.parseEther('2').toString(),
+        encryptedBalanceA2,
+        encryptedSecretA2,
+      )
+    } catch (err) {
+      error = err as Error
+    } finally {
+      console.error = originalConsoleError // restore console error
+    }
+    expect(error).to.not.be.null
+
+    // on-chain call should fail
+    const { proof: unwrapProof, unwrapParams } = await prepareUnwrap(
+      alicePrivKey,
+      alice.address,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceA2,
+      encryptedSecretA2,
+    )
+    await expect(
+      privateETH
+        .connect(alice)
+        .unwrap(
+          { ...unwrapParams, amount: ethers.utils.parseEther('2').toString() },
+          unwrapProof.proof,
+        ),
+    ).to.be.revertedWith('InvalidProof')
+  })
+
+  it('unwrap(): should revert if proof is invalid', async () => {
+    // register alice
+    const {
+      encryptedBalance: encryptedBalanceA,
+      encryptedSecret: encryptedSecretA,
+      proof: registerProofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, registerProofA.proof)).to.not
+      .be.reverted
+
+    // wrap ETH -> pETH
+    const {
+      newEncryptedBalance: encryptedBalanceA2,
+      newEncryptedSecret: encryptedSecretA2,
+      proof: wrapProof,
+      wrapParams,
+    } = await prepareWrap(
+      alicePrivKey,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceA,
+      encryptedSecretA,
+    )
+    await expect(
+      privateETH
+        .connect(alice)
+        .wrap(wrapParams, wrapProof.proof, { value: ethers.utils.parseEther('1') }),
+    ).to.not.be.reverted
+
+    // unwrap funds
+    const { proof: unwrapProof, unwrapParams } = await prepareUnwrap(
+      alicePrivKey,
+      alice.address,
+      ethers.utils.parseEther('1').toString(),
+      encryptedBalanceA2,
+      encryptedSecretA2,
+    )
+
+    // unwrap with wrong encrypted balance
+    await expect(
+      privateETH
+        .connect(alice)
+        .unwrap({ ...unwrapParams, newEncryptedBalance: bigintToHex(1n) }, unwrapProof.proof),
+    ).to.be.revertedWith('InvalidProof')
+
+    // unwrap with wrong encrypted secret
+    await expect(
+      privateETH
+        .connect(alice)
+        .unwrap({ ...unwrapParams, newEncryptedSecret: bigintToHex(1n) }, unwrapProof.proof),
+    ).to.be.revertedWith('InvalidProof')
+
+    // unwrap with wrong proof
+    await expect(
+      privateETH
+        .connect(alice)
+        .unwrap(unwrapParams, { ...unwrapProof.proof, pA: [bigintToHex(1n), bigintToHex(2n)] }),
+    ).to.be.revertedWith('InvalidProof')
+  })
 })
 
 ///////////////////////////
@@ -1656,4 +2216,60 @@ const prepareCancel = async (
     proof,
     cancelParams,
   }
+}
+
+const prepareUnwrap = async (
+  userPrivKey: bigint,
+  recipient: string,
+  amount: string,
+  encryptedBalance: bigint,
+  encryptedSecret: bigint,
+) => {
+  // decrypt balance
+  const secret = await decryptSelf(encryptedSecret, userPrivKey)
+  const { input0: balance } = await decryptSelfPacked(encryptedBalance, secret)
+
+  // generate new secret and encrypted balance
+  const newSecret = await generateSecret()
+  const newBalance = balance - BigInt(amount)
+  const newEncryptedBalance = await encryptSelfPacked(newBalance, newSecret, newSecret)
+  const newEncryptedSecret = await encryptSelf(newSecret, userPrivKey)
+
+  // generate proof
+  const rawInputs = {
+    encryptedBalance,
+    amount,
+    newEncryptedBalance,
+    newEncryptedSecret,
+    balance,
+    secret,
+    newSecret,
+    privateKey: userPrivKey,
+  }
+  const input = utils.stringifyBigInts(rawInputs)
+  const proofData = await generateProof('unwrapVerifier', input)
+  const proof = toSolidityInputProof(proofData)
+
+  const unwrapParams = {
+    amount,
+    recipient,
+    newEncryptedBalance: bigintToHex(newEncryptedBalance),
+    newEncryptedSecret: bigintToHex(newEncryptedSecret),
+  }
+
+  return {
+    newEncryptedBalance,
+    newEncryptedSecret,
+    proof,
+    unwrapParams,
+  }
+}
+
+const mockProof = {
+  pA: [bigintToHex(1n), bigintToHex(2n)],
+  pB: [
+    [bigintToHex(3n), bigintToHex(4n)],
+    [bigintToHex(5n), bigintToHex(6n)],
+  ],
+  pC: [bigintToHex(7n), bigintToHex(8n)],
 }

@@ -48,3 +48,9 @@ error NotAdmin();
 
 /// @notice Recipient is sender
 error RecipientIsSender();
+
+/// @notice Invalid fee
+error InvalidFee();
+
+/// @notice Fee is unchanged
+error FeeUnchanged();
