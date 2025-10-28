@@ -16,9 +16,10 @@ import {
   generateNullifier,
   encryptSelf,
   decryptSelf,
-  encrypt,
-  decrypt,
-  randomBigInt,
+  decryptSelfPacked,
+  decryptECDH,
+  encryptECDH,
+  encryptSelfPacked,
 } from '../utils/ecdh.utils'
 import { utils } from 'ffjavascript'
 
@@ -529,8 +530,11 @@ describe('PrivateETH', function () {
 
     // check state
     const contractBalanceAlice = await privateETH.encryptedBalances(alice.address)
-    const decryptedSecret = await decryptSelf(secretAlice3, alicePrivKey, 1n)
-    const decryptedBalance = await decryptSelf(BigInt(contractBalanceAlice), decryptedSecret, 0n)
+    const decryptedSecret = await decryptSelf(secretAlice3, alicePrivKey)
+    const { input0: decryptedBalance } = await decryptSelfPacked(
+      BigInt(contractBalanceAlice),
+      decryptedSecret,
+    )
     expect(decryptedBalance.toString()).to.equal(ethers.utils.parseEther('0').toString())
     const contractBalanceBob = await privateETH.encryptedBalances(bob.address)
     expect(contractBalanceBob).to.equal(contractBalanceBobBefore) // unchanged
@@ -958,11 +962,10 @@ describe('PrivateETH', function () {
 
     // check state
     const contractEncryptedBalance = await privateETH.encryptedBalances(bob.address)
-    const decryptedSecret = await decryptSelf(encryptedSecretB2, bobPrivKey, 1n)
-    const decryptedBalance = await decryptSelf(
+    const decryptedSecret = await decryptSelf(encryptedSecretB2, bobPrivKey)
+    const { input0: decryptedBalance } = await decryptSelfPacked(
       BigInt(contractEncryptedBalance),
       decryptedSecret,
-      0n,
     )
     expect(decryptedBalance.toString()).to.equal(ethers.utils.parseEther('1').toString())
     const contractPendingCommitments = await privateETH.pendingCommitments(
@@ -970,8 +973,8 @@ describe('PrivateETH', function () {
       bob.address,
     )
     expect(contractPendingCommitments).to.equal(bigintToHex(0n))
-    const contractNullifierHashes = await privateETH.nullifierHashes(acceptParams.nullifierHash)
-    expect(contractNullifierHashes).to.equal(true)
+    const isCommitmentSpent = await privateETH.spentCommitments(bigintToHex(commitment))
+    expect(isCommitmentSpent).to.equal(true)
     const aliceEncryptedBalanceAfter = await privateETH.encryptedBalances(alice.address)
     expect(aliceEncryptedBalanceAfter).to.equal(aliceEncryptedBalanceBefore)
 
@@ -1036,13 +1039,12 @@ describe('PrivateETH', function () {
     const sendReceipt = await sendTx.wait()
 
     // admin decrypts data and re-encrypts it for bob
-    const decryptedNullifier = await decrypt(
+    const decryptedNullifier = await decryptECDH(
       BigInt(sendReceipt.events[2].args.encryptedNullifier),
       adminPrivKey,
       alicePubKey,
-      1n,
     )
-    const encryptedNullifier = await encrypt(decryptedNullifier, adminPrivKey, bobPubKey, 1n)
+    const encryptedNullifier = await encryptECDH(decryptedNullifier, adminPrivKey, bobPubKey)
 
     // register bob
     const {
@@ -1088,13 +1090,13 @@ describe('PrivateETH', function () {
       nullifier,
     ])
     // swap privkey and pubkey - should still be valid and derive same nullifier
-    const encryptedNullifier = await encrypt(nullifier, bobPrivKey, alicePubKey, 1n)
-    const encryptedAmount = await encryptSelf(amount, nullifier, 0n)
+    const encryptedNullifier = await encryptECDH(nullifier, bobPrivKey, alicePubKey)
+    const encryptedAmount = await encryptSelfPacked(amount, nullifier, nullifier)
 
     // new secret and encrypted balance
     const newSecret = await generateSecret()
-    const newEncryptedBalance = await encryptSelf(amount, newSecret, 0n)
-    const newEncryptedSecret = await encryptSelf(newSecret, bobPrivKey, 1n)
+    const newEncryptedBalance = await encryptSelfPacked(amount, newSecret, newSecret)
+    const newEncryptedSecret = await encryptSelf(newSecret, bobPrivKey)
 
     // try accept send request
     const { proof: acceptProof, acceptParams } = await prepareAccept(
@@ -1262,18 +1264,18 @@ describe('PrivateETH', function () {
       bobPrivKey,
     )
 
-    // accept with wrong nullifier hash
-    await expect(
-      privateETH
-        .connect(bob)
-        .accept({ ...acceptParams, nullifierHash: bigintToHex(1n) }, acceptProof.proof),
-    ).to.be.revertedWith('InvalidProof')
-
     // accept with wrong encrypted balance
     await expect(
       privateETH
         .connect(bob)
         .accept({ ...acceptParams, newEncryptedBalance: bigintToHex(1n) }, acceptProof.proof),
+    ).to.be.revertedWith('InvalidProof')
+
+    // accept with wrong encrypted secret
+    await expect(
+      privateETH
+        .connect(bob)
+        .accept({ ...acceptParams, newEncryptedSecret: bigintToHex(1n) }, acceptProof.proof),
     ).to.be.revertedWith('InvalidProof')
 
     // accept with wrong proof
@@ -1367,8 +1369,8 @@ describe('PrivateETH', function () {
     // check state
     const encryptedBalance = await privateETH.encryptedBalances(alice.address)
     expect(encryptedBalance).to.equal(bigintToHex(encryptedBalanceA4))
-    const secret = await decryptSelf(BigInt(encryptedSecretA4), alicePrivKey, 1n)
-    const balance = await decryptSelf(BigInt(encryptedBalance), secret, 0n)
+    const secret = await decryptSelf(BigInt(encryptedSecretA4), alicePrivKey)
+    const { input0: balance } = await decryptSelfPacked(BigInt(encryptedBalance), secret)
     expect(balance.toString()).to.equal(ethers.utils.parseEther('1').toString())
     const pendingCommitment = await privateETH.pendingCommitments(alice.address, bob.address)
     expect(pendingCommitment).to.equal(padHex('0x0'))
@@ -1398,8 +1400,8 @@ const prepareRegister = async (
 ) => {
   // generate secret and encrypted balance
   const secret = await generateSecret()
-  const encryptedSecret = await encryptSelf(secret, userPrivKey, 1n)
-  const encryptedBalance = await encryptSelf(startingBalance, secret, 0n)
+  const encryptedSecret = await encryptSelf(secret, userPrivKey)
+  const encryptedBalance = await encryptSelfPacked(startingBalance, secret, secret)
 
   // generate proof
   const rawInputs = {
@@ -1431,14 +1433,14 @@ const prepareWrap = async (
   encryptedSecret: bigint,
 ) => {
   // decrypt balance
-  const secret = await decryptSelf(encryptedSecret, userPrivKey, 1n)
-  const balance = await decryptSelf(encryptedBalance, secret, 0n)
+  const secret = await decryptSelf(encryptedSecret, userPrivKey)
+  const { input0: balance } = await decryptSelfPacked(encryptedBalance, secret)
 
   // generate new secret and encrypted balance
   const newBalance = balance + BigInt(amount)
   const newSecret = await generateSecret()
-  const newEncryptedBalance = await encryptSelf(newBalance, newSecret, 0n)
-  const newEncryptedSecret = await encryptSelf(newSecret, userPrivKey, 1n)
+  const newEncryptedBalance = await encryptSelfPacked(newBalance, newSecret, newSecret)
+  const newEncryptedSecret = await encryptSelf(newSecret, userPrivKey)
 
   // generate proof
   const rawInputs = {
@@ -1480,18 +1482,18 @@ const prepareSend = async (
   const commitment = poseidon.hash([BigInt(sender), BigInt(recipient), BigInt(amount), nullifier])
 
   // decrypt balance
-  const secret = await decryptSelf(encryptedSecret, senderPrivKey, 1n)
-  const balance = await decryptSelf(encryptedBalance, secret, 0n)
+  const secret = await decryptSelf(encryptedSecret, senderPrivKey)
+  const { input0: balance } = await decryptSelfPacked(encryptedBalance, secret)
 
   // encrypt data
-  const encryptedAmount = await encryptSelf(BigInt(amount), nullifier, 0n)
-  const encryptedNullifier = await encrypt(nullifier, senderPrivKey, receiverOrAdminPubKey, 1n)
+  const encryptedAmount = await encryptSelfPacked(BigInt(amount), nullifier, nullifier)
+  const encryptedNullifier = await encryptECDH(nullifier, senderPrivKey, receiverOrAdminPubKey)
 
   // generate new secret and encrypted balance
   const newSecret = await generateSecret()
   const newBalance = balance - BigInt(amount)
-  const newEncryptedBalance = await encryptSelf(newBalance, newSecret, 0n)
-  const newEncryptedSecret = await encryptSelf(newSecret, senderPrivKey, 1n)
+  const newEncryptedBalance = await encryptSelfPacked(newBalance, newSecret, newSecret)
+  const newEncryptedSecret = await encryptSelf(newSecret, senderPrivKey)
 
   // generate proof
   const rawInputs = {
@@ -1550,26 +1552,24 @@ const prepareAccept = async (
   receiverPrivKey: bigint,
 ) => {
   // decrypt balance
-  const secret = await decryptSelf(encryptedSecret, receiverPrivKey, 1n)
-  const balance = await decryptSelf(encryptedBalance, secret, 0n)
+  const secret = await decryptSelf(encryptedSecret, receiverPrivKey)
+  const { input0: balance } = await decryptSelfPacked(encryptedBalance, secret)
 
   // decrypt amount and nullifier
-  const nullifier = await decrypt(encryptedNullifier, receiverPrivKey, senderPubKey, 1n)
-  const amount = await decryptSelf(encryptedAmount, nullifier, 0n)
-  const nullifierHash = poseidon.hash([nullifier])
+  const nullifier = await decryptECDH(encryptedNullifier, receiverPrivKey, senderPubKey)
+  const { input0: amount } = await decryptSelfPacked(encryptedAmount, nullifier)
 
   // generate new secret and encrypted balance
   const newSecret = await generateSecret()
   const newBalance = balance + BigInt(amount)
-  const newEncryptedBalance = await encryptSelf(newBalance, newSecret, 0n)
-  const newEncryptedSecret = await encryptSelf(newSecret, receiverPrivKey, 1n)
+  const newEncryptedBalance = await encryptSelfPacked(newBalance, newSecret, newSecret)
+  const newEncryptedSecret = await encryptSelf(newSecret, receiverPrivKey)
 
   // generate proof
   const rawInputs = {
     sender: BigInt(sender),
     recipient: BigInt(recipient),
     commitment,
-    nullifierHash,
     encryptedBalance,
     newEncryptedBalance,
     newEncryptedSecret,
@@ -1587,7 +1587,6 @@ const prepareAccept = async (
   // accept funds
   const acceptParams = {
     sender,
-    nullifierHash: bigintToHex(nullifierHash),
     newEncryptedBalance: bigintToHex(newEncryptedBalance),
     newEncryptedSecret: bigintToHex(newEncryptedSecret),
   }
@@ -1597,7 +1596,6 @@ const prepareAccept = async (
     newEncryptedSecret,
     proof,
     acceptParams,
-    nullifierHash,
   }
 }
 
@@ -1613,18 +1611,18 @@ const prepareCancel = async (
   receiverPubKey: PublicKey,
 ) => {
   // decrypt balance
-  const secret = await decryptSelf(encryptedSecret, senderPrivKey, 1n)
-  const balance = await decryptSelf(encryptedBalance, secret, 0n)
+  const secret = await decryptSelf(encryptedSecret, senderPrivKey)
+  const { input0: balance } = await decryptSelfPacked(encryptedBalance, secret)
 
   // decrypt amount
-  const nullifier = await decrypt(encryptedNullifier, senderPrivKey, receiverPubKey, 1n)
-  const amount = await decryptSelf(encryptedAmount, nullifier, 0n)
+  const nullifier = await decryptECDH(encryptedNullifier, senderPrivKey, receiverPubKey)
+  const { input0: amount } = await decryptSelfPacked(encryptedAmount, nullifier)
 
   // generate new secret and encrypted balance
   const newSecret = await generateSecret()
   const newBalance = balance + BigInt(amount)
-  const newEncryptedBalance = await encryptSelf(newBalance, newSecret, 0n)
-  const newEncryptedSecret = await encryptSelf(newSecret, senderPrivKey, 1n)
+  const newEncryptedBalance = await encryptSelfPacked(newBalance, newSecret, newSecret)
+  const newEncryptedSecret = await encryptSelf(newSecret, senderPrivKey)
 
   // generate proof
   const rawInputs = {

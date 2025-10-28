@@ -1,6 +1,7 @@
 pragma circom 2.0.0;
 
 include "./shared/encrypt.circom";
+include "./shared/verify.circom";
 
 template RevealVerifier() {
     // Public
@@ -11,19 +12,13 @@ template RevealVerifier() {
     signal input secret;
     signal input privateKey;
 
-    // Verify encrypted balance
-    component encryptBalance = ECDHSelfEncrypt();
-    encryptBalance.plaintext <== balance;
-    encryptBalance.key <== secret;
-    encryptBalance.nonce <== 0;
-    encryptBalance.ciphertext === encryptedBalance;
-
-    // Verify encrypted secret
-    component encryptSecret = ECDHSelfEncrypt();
-    encryptSecret.plaintext <== secret;
-    encryptSecret.key <== privateKey;
-    encryptSecret.nonce <== 1;
-    encryptSecret.ciphertext === encryptedSecret;
+    // Verify balance and secret
+    component verifyBalance = VerifyBalance();
+    verifyBalance.balance <== balance;
+    verifyBalance.secret <== secret;
+    verifyBalance.privateKey <== privateKey;
+    encryptedBalance === verifyBalance.encryptedBalance;
+    encryptedSecret === verifyBalance.encryptedSecret;
 }
 
 component main {public [encryptedBalance, encryptedSecret]} = RevealVerifier();

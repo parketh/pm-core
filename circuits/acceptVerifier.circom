@@ -3,13 +3,13 @@ pragma circom 2.0.0;
 include "../node_modules/circomlib/circuits/bitify.circom";
 include "./shared/hasher.circom";
 include "./shared/encrypt.circom";
+include "./shared/verify.circom";
 
 template AcceptVerifier() {
     // Public
     signal input sender;
     signal input recipient;
     signal input commitment;
-    signal input nullifierHash;
     signal input encryptedBalance;
     signal input newEncryptedBalance;
     signal input newEncryptedSecret;
@@ -24,7 +24,7 @@ template AcceptVerifier() {
     // Range check: balance + amount must not overflow 
     signal newBalance;
     newBalance <== balance + amount;
-    component overflowCheck = Num2Bits(252);
+    component overflowCheck = Num2Bits(126);
     overflowCheck.in <== newBalance;
 
     // Verify commitment
@@ -35,31 +35,20 @@ template AcceptVerifier() {
     commitmentHasher.nullifier <== nullifier;
     commitmentHasher.commitment === commitment;
 
-    // Verify nullifier hash
-    component nullifierHashHasher = NullifierHashHasher();
-    nullifierHashHasher.nullifier <== nullifier;
-    nullifierHashHasher.nullifierHash === nullifierHash;
+    // Verify balance
+    component verifyBalance = VerifyBalance();
+    verifyBalance.balance <== balance;
+    verifyBalance.secret <== secret;
+    verifyBalance.privateKey <== userPrivKey;
+    encryptedBalance === verifyBalance.encryptedBalance;
 
-    // Verify encrypted balance
-    component encryptBalance = ECDHSelfEncrypt();
-    encryptBalance.plaintext <== balance;
-    encryptBalance.key <== secret;
-    encryptBalance.nonce <== 0;
-    encryptBalance.ciphertext === encryptedBalance;
-
-    // Verify new encrypted balance
-    component encryptNewBalance = ECDHSelfEncrypt();
-    encryptNewBalance.plaintext <== newBalance;
-    encryptNewBalance.key <== newSecret;
-    encryptNewBalance.nonce <== 0;
-    encryptNewBalance.ciphertext === newEncryptedBalance;
-
-    // Verify new encrypted secret
-    component encryptNewSecret = ECDHSelfEncrypt();
-    encryptNewSecret.plaintext <== newSecret;
-    encryptNewSecret.key <== userPrivKey;
-    encryptNewSecret.nonce <== 1;
-    encryptNewSecret.ciphertext === newEncryptedSecret;
+    // Verify new balance and secret
+    component verifyNewBalance = VerifyBalance();
+    verifyNewBalance.balance <== newBalance;
+    verifyNewBalance.secret <== newSecret;
+    verifyNewBalance.privateKey <== userPrivKey;
+    newEncryptedBalance === verifyNewBalance.encryptedBalance;
+    newEncryptedSecret === verifyNewBalance.encryptedSecret;
 
     // Add hidden signals to make sure that tampering with recipient or fee will invalidate the snark proof
     // Most likely it is not required, but it's better to stay on the safe side and it only takes 2 constraints
@@ -72,4 +61,4 @@ template AcceptVerifier() {
     newEncryptedBalanceSquare <== newEncryptedBalance * newEncryptedBalance;
 }
 
-component main {public [sender, recipient, commitment, nullifierHash, encryptedBalance, newEncryptedBalance, newEncryptedSecret]} = AcceptVerifier();
+component main {public [sender, recipient, commitment, encryptedBalance, newEncryptedBalance, newEncryptedSecret]} = AcceptVerifier();

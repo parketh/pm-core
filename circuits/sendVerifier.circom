@@ -3,6 +3,7 @@ pragma circom 2.0.0;
 include "../node_modules/circomlib/circuits/comparators.circom";
 include "./shared/hasher.circom";
 include "./shared/encrypt.circom";
+include "./shared/verify.circom";
 
 template SendVerifier() {
     // Public inputs
@@ -26,7 +27,7 @@ template SendVerifier() {
     signal input senderPrivKey;
 
     // Range check: amount <= balance
-    component balanceCheck = LessEqThan(252);
+    component balanceCheck = LessEqThan(126);
     balanceCheck.in[0] <== amount;
     balanceCheck.in[1] <== balance;
     balanceCheck.out === 1;
@@ -44,42 +45,30 @@ template SendVerifier() {
     commitmentHasher.nullifier <== nullifier;
     commitmentHasher.commitment === commitment;
 
-    // Verify encrypted balance
-    component encryptBalance = ECDHSelfEncrypt();
-    encryptBalance.plaintext <== balance;
-    encryptBalance.key <== secret;
-    encryptBalance.nonce <== 0;
-    encryptBalance.ciphertext === encryptedBalance;
+    // Verify balance
+    component verifyBalance = VerifyBalance();
+    verifyBalance.balance <== balance;
+    verifyBalance.secret <== secret;
+    verifyBalance.privateKey <== senderPrivKey;
+    encryptedBalance === verifyBalance.encryptedBalance;
 
-    // Verify new encrypted balance
-    component encryptNewBalance = ECDHSelfEncrypt();
-    encryptNewBalance.plaintext <== balance - amount;
-    encryptNewBalance.key <== newSecret;
-    encryptNewBalance.nonce <== 0;
-    encryptNewBalance.ciphertext === newEncryptedBalance;
+    // Verify new balance and secret
+    component verifyNewBalance = VerifyBalance();
+    verifyNewBalance.balance <== balance - amount;
+    verifyNewBalance.secret <== newSecret;
+    verifyNewBalance.privateKey <== senderPrivKey;
+    newEncryptedBalance === verifyNewBalance.encryptedBalance;
+    newEncryptedSecret === verifyNewBalance.encryptedSecret;
 
-    // Verify new encrypted secret
-    component encryptNewSecret = ECDHSelfEncrypt();
-    encryptNewSecret.plaintext <== newSecret;
-    encryptNewSecret.key <== senderPrivKey;
-    encryptNewSecret.nonce <== 1;
-    encryptNewSecret.ciphertext === newEncryptedSecret;
-
-    // Verify ECDH packed encryption for recipient
-    // Encrypt(amount, nullifier)
-    component encryptAmount = ECDHSelfEncrypt();
-    encryptAmount.plaintext <== amount;
-    encryptAmount.key <== nullifier;
-    encryptAmount.nonce <== 0;
-    encryptAmount.ciphertext === encryptedAmount;
-    // Encrypt(nullifier, senderPrivKey)
-    component encryptNullifier = ECDHEncrypt();
-    encryptNullifier.recipientPublicKeyX <== receiverPublicKeyX;
-    encryptNullifier.recipientPublicKeyY <== receiverPublicKeyY;
-    encryptNullifier.plaintext <== nullifier;
-    encryptNullifier.senderPrivKey <== senderPrivKey;
-    encryptNullifier.nonce <== 1;
-    encryptNullifier.ciphertext === encryptedNullifier;
+    // Verify amount and nullifier
+    component verifyAmount = VerifyAmount();
+    verifyAmount.amount <== amount;
+    verifyAmount.nullifier <== nullifier;
+    verifyAmount.senderPrivKey <== senderPrivKey;
+    verifyAmount.receiverPublicKeyX <== receiverPublicKeyX;
+    verifyAmount.receiverPublicKeyY <== receiverPublicKeyY;
+    encryptedAmount === verifyAmount.encryptedAmount;
+    encryptedNullifier === verifyAmount.encryptedNullifier;
 
     // Add hidden signals to make sure that tampering with inputs will invalidate the snark proof
     // Squares are used to prevent optimizer from removing those constraints

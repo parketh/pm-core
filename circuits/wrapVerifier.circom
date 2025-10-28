@@ -2,6 +2,7 @@ pragma circom 2.0.0;
 
 include "../node_modules/circomlib/circuits/bitify.circom";
 include "./shared/encrypt.circom";
+include "./shared/verify.circom";
 
 template WrapVerifier() {
     // Public
@@ -18,7 +19,7 @@ template WrapVerifier() {
     // Range check: balance + amount must not overflow
     signal newBalance;
     newBalance <== balance + amount;
-    component overflowCheck = Num2Bits(252);
+    component overflowCheck = Num2Bits(126);
     overflowCheck.in <== newBalance;
 
     // Check amount is not zero
@@ -26,26 +27,20 @@ template WrapVerifier() {
     amountNonZero.in <== amount;
     amountNonZero.out === 0;
 
-    // Verify encrypted balance
-    component encryptBalance = ECDHSelfEncrypt();
-    encryptBalance.plaintext <== balance;
-    encryptBalance.key <== secret;
-    encryptBalance.nonce <== 0;
-    encryptBalance.ciphertext === encryptedBalance;
+    // Verify balance
+    component verifyBalance = VerifyBalance();
+    verifyBalance.balance <== balance;
+    verifyBalance.secret <== secret;
+    verifyBalance.privateKey <== privateKey;
+    encryptedBalance === verifyBalance.encryptedBalance;
 
-    // Verify new encrypted balance
-    component encryptNewBalance = ECDHSelfEncrypt();
-    encryptNewBalance.plaintext <== balance + amount;
-    encryptNewBalance.key <== newSecret;
-    encryptNewBalance.nonce <== 0;
-    encryptNewBalance.ciphertext === newEncryptedBalance;
-
-    // Verify new encrypted secret
-    component encryptNewSecret = ECDHSelfEncrypt();
-    encryptNewSecret.plaintext <== newSecret;
-    encryptNewSecret.key <== privateKey;
-    encryptNewSecret.nonce <== 1;
-    encryptNewSecret.ciphertext === newEncryptedSecret;
+    // Verify new balance and secret
+    component verifyNewBalance = VerifyBalance();
+    verifyNewBalance.balance <== newBalance;
+    verifyNewBalance.secret <== newSecret;
+    verifyNewBalance.privateKey <== privateKey;
+    newEncryptedBalance === verifyNewBalance.encryptedBalance;
+    newEncryptedSecret === verifyNewBalance.encryptedSecret;
 
     // Add hidden signals to make sure that tampering with recipient or fee will invalidate the snark proof
     // Most likely it is not required, but it's better to stay on the safe side and it only takes 2 constraints

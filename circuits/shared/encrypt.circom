@@ -23,7 +23,6 @@ template ECDHEncrypt() {
     // Public inputs
     signal input recipientPublicKeyX;
     signal input recipientPublicKeyY;
-    signal input nonce;
     // Private inputs
     signal input plaintext;
     signal input senderPrivKey;
@@ -46,21 +45,20 @@ template ECDHEncrypt() {
         sharedSecret.e[i] <== senderBits.out[i];
     }
 
-    // Derive keystream from shared secret with nonce
-    // keystream = Poseidon(sharedSecret.x, sharedSecret.y, nonce)
-    component keyDerivation = Poseidon(3);
+    // Derive keystream from shared secret
+    // keystream = Poseidon(sharedSecret.x, sharedSecret.y)
+    component keyDerivation = Poseidon(2);
     keyDerivation.inputs[0] <== sharedSecret.out[0];
     keyDerivation.inputs[1] <== sharedSecret.out[1];
-    keyDerivation.inputs[2] <== nonce;
 
     // Encrypt: ciphertext = plaintext + keystream (mod field)
     ciphertext <== plaintext + keyDerivation.out;
 }
 
-template ECDHSelfEncrypt() {
+
+template SelfEncrypt() {
     signal input plaintext;
     signal input key;
-    signal input nonce;
     signal output ciphertext;
 
     // Range check: ensure plaintext fits in babyjubjub field
@@ -68,10 +66,31 @@ template ECDHSelfEncrypt() {
     rangeCheck.in <== plaintext;
 
     // Derive deterministic encryption key
-    component keyDerivation = Poseidon(2);
+    component keyDerivation = Poseidon(1);
     keyDerivation.inputs[0] <== key;
-    keyDerivation.inputs[1] <== nonce;
 
     // Encrypt: ciphertext = plaintext + keystream (mod field)
     ciphertext <== plaintext + keyDerivation.out;
+}
+
+/**
+ * Pack two 126-bit values into one field element
+ *
+ * packed = input0 * 2^126 + input1
+ */
+
+template Pack() {
+    signal input input0;
+    signal input input1;
+    signal output packed;
+
+    // Range check: ensure input0 fits in 126 bits
+    component rangeCheck1 = Num2Bits(126);
+    rangeCheck1.in <== input0;
+
+    // Range check: ensure input1 fits in 126 bits
+    component rangeCheck2 = Num2Bits(126);
+    rangeCheck2.in <== input1;
+
+    packed <== input0 * (1 << 126) + input1;
 }

@@ -52,11 +52,11 @@ abstract contract Private is ReentrancyGuard {
   mapping(address => bytes32) public encryptedBalances;
   /// send commitments
   mapping(bytes32 => bool) public commitments;
+  /// spent commitments
+  mapping(bytes32 => bool) public spentCommitments;
   /// mapping of (sender, recipient) -> commitment
   /// where commitment = Poseidon(sender, recipient, amount, nullifier)
   mapping(address => mapping(address => bytes32)) public pendingCommitments;
-  /// spent nullifier hashes (to prevent double spend)
-  mapping(bytes32 => bool) public nullifierHashes;
   /// registered encryption public keys
   mapping(address => PublicKey) public publicKeys;
   /// withdraw fee in basis points (10000 = 100%)
@@ -319,12 +319,10 @@ abstract contract Private is ReentrancyGuard {
 
   /// @notice Accept params
   /// @param sender sender address
-  /// @param nullifierHash nullifier hash
   /// @param newEncryptedBalance new encrypted balance
   /// @param newEncryptedSecret new encrypted secret
   struct AcceptParams {
     address sender;
-    bytes32 nullifierHash;
     bytes32 newEncryptedBalance;
     bytes32 newEncryptedSecret;
   }
@@ -358,7 +356,6 @@ abstract contract Private is ReentrancyGuard {
           uint256(uint160(address(params.sender))),
           uint256(uint160(address(msg.sender))),
           uint256(pendingCommitment),
-          uint256(params.nullifierHash),
           // account ownership
           uint256(encryptedBalances[msg.sender]),
           uint256(params.newEncryptedBalance),
@@ -370,7 +367,7 @@ abstract contract Private is ReentrancyGuard {
     }
 
     // state updates
-    nullifierHashes[params.nullifierHash] = true;
+    spentCommitments[pendingCommitment] = true;
     pendingCommitments[params.sender][msg.sender] = bytes32(0);
     encryptedBalances[msg.sender] = params.newEncryptedBalance;
 
@@ -568,11 +565,9 @@ abstract contract Private is ReentrancyGuard {
 
   /// @notice Reveal to params
   /// @param viewer viewer address
-  /// @param reencryptedBalance balance reencrypted using new secret
   /// @param reencryptedSecret secret reencrypted using viewer's public key
   struct RevealToParams {
     address viewer;
-    bytes32 reencryptedBalance;
     bytes32 reencryptedSecret;
   }
 
@@ -599,7 +594,6 @@ abstract contract Private is ReentrancyGuard {
           // balance reencryption
           uint256(viewerPublicKey.x),
           uint256(viewerPublicKey.y),
-          uint256(params.reencryptedBalance),
           uint256(params.reencryptedSecret)
         ]
       )
@@ -607,7 +601,7 @@ abstract contract Private is ReentrancyGuard {
       revert InvalidProof();
     }
 
-    emit RevealTo(msg.sender, params.viewer, params.reencryptedBalance, params.reencryptedSecret);
+    emit RevealTo(msg.sender, params.viewer, encryptedBalance, params.reencryptedSecret);
   }
 
   /// @notice Set withdraw fee

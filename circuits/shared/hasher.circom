@@ -19,13 +19,3 @@ template CommitmentHasher() {
 
     commitment <== commitmentHasher.out;
 }
-
-// Computes Poseidon(nullifier)
-template NullifierHashHasher() {
-    signal input nullifier;
-    signal output nullifierHash;
-
-    component nullifierHasher = Poseidon(1);
-    nullifierHasher.inputs[0] <== nullifier;
-    nullifierHash <== nullifierHasher.out;
-}

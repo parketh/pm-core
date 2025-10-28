@@ -3,6 +3,7 @@ pragma circom 2.0.0;
 include "../node_modules/circomlib/circuits/bitify.circom";
 include "./shared/hasher.circom";
 include "./shared/encrypt.circom";
+include "./shared/verify.circom";
 
 template CancelVerifier() {
     // Public
@@ -23,7 +24,7 @@ template CancelVerifier() {
     // Range check: balance + amount must not overflow
     signal newBalance;
     newBalance <== balance + amount;
-    component overflowCheck = Num2Bits(252);
+    component overflowCheck = Num2Bits(126);
     overflowCheck.in <== newBalance;
 
     // Verify commitment
@@ -34,26 +35,20 @@ template CancelVerifier() {
     commitmentHasher.nullifier <== nullifier;
     commitmentHasher.commitment === commitment;
 
-    // Verify encrypted balance
-    component encryptSender = ECDHSelfEncrypt();
-    encryptSender.plaintext <== balance;
-    encryptSender.key <== secret;
-    encryptSender.nonce <== 0;
-    encryptSender.ciphertext === encryptedBalance;
+    // Verify balance and secret
+    component verifyBalance = VerifyBalance();
+    verifyBalance.balance <== balance;
+    verifyBalance.secret <== secret;
+    verifyBalance.privateKey <== userPrivKey;
+    encryptedBalance === verifyBalance.encryptedBalance;
 
-    // Verify new encrypted balance
-    component encryptSenderNew = ECDHSelfEncrypt();
-    encryptSenderNew.plaintext <== newBalance;
-    encryptSenderNew.key <== newSecret;
-    encryptSenderNew.nonce <== 0;
-    encryptSenderNew.ciphertext === newEncryptedBalance;
-
-    // Verify new encrypted secret
-    component encryptSenderNewSecret = ECDHSelfEncrypt();
-    encryptSenderNewSecret.plaintext <== newSecret;
-    encryptSenderNewSecret.key <== userPrivKey;
-    encryptSenderNewSecret.nonce <== 1;
-    encryptSenderNewSecret.ciphertext === newEncryptedSecret;
+    // Verify new balance and secret
+    component verifyNewBalance = VerifyBalance();
+    verifyNewBalance.balance <== newBalance;
+    verifyNewBalance.secret <== newSecret;
+    verifyNewBalance.privateKey <== userPrivKey;
+    newEncryptedBalance === verifyNewBalance.encryptedBalance;
+    newEncryptedSecret === verifyNewBalance.encryptedSecret;
 
     // Add hidden signals to make sure that tampering with inputs will invalidate the snark proof
     // Squares are used to prevent optimizer from removing those constraints
