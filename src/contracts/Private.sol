@@ -84,10 +84,10 @@ abstract contract Private is ReentrancyGuard {
   ///////////////////////////
 
   event Register(address indexed user, PublicKey publicKey);
-  event Send(address indexed sender, address indexed recipient, bytes32 commitment);
-  event ShareData(
+  event Send(
     address indexed sender,
     address indexed recipient,
+    bytes32 commitment,
     bool useAdminFallback,
     bytes32 encryptedAmount,
     bytes32 encryptedNullifier
@@ -171,6 +171,9 @@ abstract contract Private is ReentrancyGuard {
     REVEAL_VERIFIER = _revealVerifier;
     REVEAL_TO_VERIFIER = _revealToVerifier;
     withdrawFeeBps = _withdrawFeeBps;
+
+    // emit events
+    emit SetWithdrawFee(_withdrawFeeBps);
   }
 
   /// @notice Register params
@@ -309,15 +312,15 @@ abstract contract Private is ReentrancyGuard {
     commitments[params.commitment] = true;
 
     // emit events
-    emit Send(msg.sender, params.recipient, params.commitment);
-    emit EncryptedBalance(msg.sender, params.newEncryptedBalance, params.newEncryptedSecret);
-    emit ShareData(
+    emit Send(
       msg.sender,
       params.recipient,
+      params.commitment,
       params.useAdminFallback,
       params.encryptedAmount,
       params.encryptedNullifier
     );
+    emit EncryptedBalance(msg.sender, params.newEncryptedBalance, params.newEncryptedSecret);
   }
 
   /// @notice Accept params

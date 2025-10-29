@@ -114,7 +114,7 @@ describe('PrivateETH', function () {
     await privateETH.deployed()
   })
 
-  it('constructor(): should init state correctly', async () => {
+  it('constructor(): should init state correctly and emit events', async () => {
     const contractAdmin = await privateETH.ADMIN()
     expect(contractAdmin).to.equal(admin.address)
 
@@ -150,6 +150,12 @@ describe('PrivateETH', function () {
 
     const contractWithdrawFeeBps = await privateETH.withdrawFeeBps()
     expect(contractWithdrawFeeBps).to.equal(WITHDRAW_FEE_BPS)
+
+    // check events
+    const deploymentTx = await privateETH.deployTransaction.wait()
+    const event = (deploymentTx as any).events[0]
+    expect(event.event).to.equal('SetWithdrawFee')
+    expect(event.args.newWithdrawFeeBps).to.equal(WITHDRAW_FEE_BPS)
   })
 
   it('constructor(): should revert for missing admin params', async () => {
@@ -550,19 +556,14 @@ describe('PrivateETH', function () {
     expect(sendEvt.event).to.equal('Send')
     expect(sendEvt.args.sender).to.equal(alice.address)
     expect(sendEvt.args.recipient).to.equal(bob.address)
+    expect(sendEvt.args.useAdminFallback).to.equal(false)
+    expect(sendEvt.args.encryptedAmount).to.equal(sendParamsSend.encryptedAmount)
+    expect(sendEvt.args.encryptedNullifier).to.equal(sendParamsSend.encryptedNullifier)
 
     const encryptedBalanceEvt = receipt.events[1]
     expect(encryptedBalanceEvt.event).to.equal('EncryptedBalance')
     expect(encryptedBalanceEvt.args.user).to.equal(alice.address)
     expect(encryptedBalanceEvt.args.encryptedBalance).to.equal(bigintToHex(balanceAlice3))
-
-    const shareDataEvt = receipt.events[2]
-    expect(shareDataEvt.event).to.equal('ShareData')
-    expect(shareDataEvt.args.sender).to.equal(alice.address)
-    expect(shareDataEvt.args.recipient).to.equal(bob.address)
-    expect(shareDataEvt.args.useAdminFallback).to.equal(false)
-    expect(shareDataEvt.args.encryptedAmount).to.equal(sendParamsSend.encryptedAmount)
-    expect(shareDataEvt.args.encryptedNullifier).to.equal(sendParamsSend.encryptedNullifier)
   })
 
   it('send(): should be able to have multiple send requests', async () => {
@@ -1123,7 +1124,7 @@ describe('PrivateETH', function () {
 
     // admin decrypts data and re-encrypts it for bob
     const decryptedNullifier = await decryptECDH(
-      BigInt(sendReceipt.events[2].args.encryptedNullifier),
+      BigInt(sendReceipt.events[0].args.encryptedNullifier),
       adminPrivKey,
       alicePubKey,
     )
@@ -1146,7 +1147,7 @@ describe('PrivateETH', function () {
       commitment,
       encryptedBalanceB,
       encryptedSecretB,
-      BigInt(sendReceipt.events[2].args.encryptedAmount),
+      BigInt(sendReceipt.events[0].args.encryptedAmount),
       encryptedNullifier,
       adminPubKey, // pass admin pubkey to decrypt
       bobPrivKey,
