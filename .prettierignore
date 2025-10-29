@@ -4,3 +4,4 @@ lib
 artifacts
 out
 node_modules
+src/contracts/verifiers/*.sol
