@@ -41,10 +41,13 @@ describe('PrivateETH', function () {
   let adminPubKey: PublicKey
   let alice: SignerWithAddress
   let bob: SignerWithAddress
+  let charlie: SignerWithAddress
   let alicePrivKey: bigint
   let alicePubKey: PublicKey
   let bobPrivKey: bigint
   let bobPubKey: PublicKey
+  let charliePrivKey: bigint
+  let charliePubKey: PublicKey
 
   beforeEach(async () => {
     // deploy verifier contracts
@@ -80,13 +83,15 @@ describe('PrivateETH', function () {
     adminPubKey = await getPublicKey(adminPrivKey)
 
     // get signers
-    ;[admin, alice, bob] = await ethers.getSigners()
+    ;[admin, alice, bob, charlie] = await ethers.getSigners()
 
     // generate user keypairs
     alicePrivKey = await generatePrivateKey('alice')
     alicePubKey = await getPublicKey(alicePrivKey)
     bobPrivKey = await generatePrivateKey('bob')
     bobPubKey = await getPublicKey(bobPrivKey)
+    charliePrivKey = await generatePrivateKey('charlie')
+    charliePubKey = await getPublicKey(charliePrivKey)
 
     // deploy PrivateETH contract
     const PrivateETH = await ethers.getContractFactory('PrivateETH')
@@ -558,6 +563,83 @@ describe('PrivateETH', function () {
     expect(shareDataEvt.args.useAdminFallback).to.equal(false)
     expect(shareDataEvt.args.encryptedAmount).to.equal(sendParamsSend.encryptedAmount)
     expect(shareDataEvt.args.encryptedNullifier).to.equal(sendParamsSend.encryptedNullifier)
+  })
+
+  it('send(): should be able to have multiple send requests', async () => {
+    // register alice
+    const {
+      encryptedBalance: balanceAlice,
+      encryptedSecret: secretAlice,
+      proof: proofA,
+      registerParams: registerParamsA,
+    } = await prepareRegister(alicePrivKey, alicePubKey)
+    await expect(privateETH.connect(alice).register(registerParamsA, proofA.proof)).to.not.be
+      .reverted
+
+    // register bob
+    const { proof: proofB, registerParams: registerParamsB } = await prepareRegister(
+      bobPrivKey,
+      bobPubKey,
+    )
+    await expect(privateETH.connect(bob).register(registerParamsB, proofB.proof)).to.not.be.reverted
+
+    // register charlie
+    const { proof: proofC, registerParams: registerParamsC } = await prepareRegister(
+      charliePrivKey,
+      charliePubKey,
+    )
+    await expect(privateETH.connect(charlie).register(registerParamsC, proofC.proof)).to.not.be
+      .reverted
+
+    // alice wrap ETH -> pETH
+    const {
+      newEncryptedBalance: balanceAlice2,
+      newEncryptedSecret: secretAlice2,
+      proof: wrapProofA,
+      wrapParams: wrapParamsA,
+    } = await prepareWrap(
+      alicePrivKey,
+      ethers.utils.parseEther('2').toString(),
+      balanceAlice,
+      secretAlice,
+    )
+    await expect(
+      privateETH
+        .connect(alice)
+        .wrap(wrapParamsA, wrapProofA.proof, { value: ethers.utils.parseEther('2') }),
+    ).to.not.be.reverted
+
+    // send funds from alice to bob
+    const {
+      newEncryptedBalance: balanceAlice3,
+      newEncryptedSecret: secretAlice3,
+      proof: proofSend,
+      sendParams: sendParamsSend,
+    } = await prepareSend(
+      alice.address,
+      bob.address,
+      balanceAlice2,
+      secretAlice2,
+      ethers.utils.parseEther('1').toString(),
+      alicePrivKey,
+      bobPubKey,
+      false,
+    )
+    await expect(privateETH.connect(alice).send(sendParamsSend, proofSend.proof)).to.not.be.reverted
+
+    // send funds from alice to charlie
+    const { proof: proofSend2, sendParams: sendParamsSend2 } = await prepareSend(
+      alice.address,
+      charlie.address,
+      balanceAlice3,
+      secretAlice3,
+      ethers.utils.parseEther('1').toString(),
+      alicePrivKey,
+      charliePubKey,
+      false,
+    )
+    await expect(privateETH.connect(alice).send(sendParamsSend2, proofSend2.proof)).to.not.be
+      .reverted
   })
 
   it('send(): should revert for unregistered sender', async () => {
