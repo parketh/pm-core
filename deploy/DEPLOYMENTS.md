@@ -1,0 +1,41 @@
+## Deploy Logs
+
+### Base Sepolia (dev) - 29 October 2025 16:08 BST
+
+Deployer balance: 0.104048746632608673 ETH
+
+Deploying RegisterVerifier...
+Transaction sent: 0xc1e69cc92584d000643ec988a9c86fde4f0baa877ac3eebcf20cd57b622620ee
+Deployed to: 0xF5C4827642dBE2c07b3F5d5d63ADfe2825A5410E
+
+Deploying SendVerifier...
+Transaction sent: 0x92a5cb0f5303acfe3abfef32a32dae973f39640c1759fcd0c86b5f948c6da13e
+Deployed to: 0x73B22BEB618CC853F1a6F7309D24f851dAc400b9
+
+Deploying AcceptVerifier...
+Transaction sent: 0x4a56ceef151ef655fda3c888b4e0cb79349dc23f87045c21b6e4cad0702ae91e
+Deployed to: 0xa3Df23CA7Ba6C2f056C66E15707F6EE25541147A
+
+Deploying CancelVerifier...
+Transaction sent: 0xb962e6a40bd56c177123a22991a4616c326598897d842f622c41e845f0446e27
+Deployed to: 0xbcb44084A268a28B6290e56D7f5D8c19F3c5872B
+
+Deploying WrapVerifier...
+Transaction sent: 0x21c1cdb21d2dd7ac78ca59c9e57382fba937a5f7e311068b6150982ec8b1880a
+Deployed to: 0xCD02D7158dc57d9E55B662096e93B83477D1FceB
+
+Deploying UnwrapVerifier...
+Transaction sent: 0xd1f96439f8941105e3a32bfc9a712dd6fa9f60e6c6f70201742da4f3d569f1a3
+Deployed to: 0x65eeD7D6a8EcE836D46E7DDC091377D45Ee4C7f7
+
+Deploying RevealVerifier...
+Transaction sent: 0x93a16149a84efca58383086b6d6b3390d5c4598ce9cd5c7390a84bf0b923fb04
+Deployed to: 0x41fd919884eb6Ab21b61071e41e4eDD56469a4cE
+
+Deploying RevealToVerifier...
+Transaction sent: 0x16e79b5bbeec42aeb83f10fb45088d28c7af5fd4ce3b0afa7051b3ec379e15ab
+Deployed to: 0x451F10b4a4dB18D23d6f7DDdD5eDB57C64D02E72
+
+Deploying PrivateETH...
+Transaction sent: 0x303ab4df35b0546f7ef586e01a9a914d5fbf0946f08ec636e9acc09ef223b6c2
+Deployed to: 0x8C0d2E3075cBf66b36e0D98511Ac2Be9A3CF094D
