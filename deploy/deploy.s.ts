@@ -96,7 +96,7 @@ const sendOrSimulateTx = async (
     console.log(`Transaction sent: ${contract.deployTransaction.hash}`)
     await contract.deployed()
     await contract.deployTransaction.wait()
-    console.log(`Deployed to: ${contract.address}\n`)
+    console.log(`Deployed to: ${contract.address.toLowerCase()}\n`)
     return contract
   }
 }
