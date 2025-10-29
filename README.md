@@ -1,6 +1,6 @@
 ## Private Money
 
-Private Money is a EVM protocol for private transfers. Senders and receivers are visible but amounts are encrypted. Balances can be selectively revealed by account owners.
+Private Money is a protocol for compliant private transfers on-chain. Senders and receivers are visible but transfer amounts and user balances are encrypted. Users can, at any time, reveal balances for compliance or audit purposes using a view key.
 
 This repo contains the core contracts and circuits.
 
