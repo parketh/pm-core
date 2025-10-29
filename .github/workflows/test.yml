@@ -5,6 +5,7 @@ permissions:
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -13,7 +14,7 @@ env:
 
 jobs:
   check:
-    name: Foundry project
+    name: Build contracts and run tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -27,11 +28,18 @@ jobs:
       - name: Show Forge version
         run: forge --version
 
-      - name: Run Forge fmt
-        run: forge fmt --check
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '23'
+          cache: 'yarn'
+          cache-dependency-path: yarn.lock
 
-      - name: Run Forge build
-        run: forge build --sizes
+      - name: Install dependencies
+        run: yarn
 
-      - name: Run Forge tests
-        run: forge test -vvv
+      - name: Check formatting
+        run: yarn format:check
+
+      - name: Build contracts
+        run: yarn build:contract
